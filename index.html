@@ -1,0 +1,1956 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#5B4FCF"/>
+  <meta name="description" content="Kala Residency Society Management System"/>
+  <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+  <meta name="apple-mobile-web-app-title" content="Kala Residency"/>
+  <link rel="manifest" href="?resource=manifest"/>
+  <link rel="icon" type="image/png" href="https://cdn-icons-png.flaticon.com/512/3061/3061341.png"/>
+  <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/3061/3061341.png"/>
+  <title>Kala Residency - Society Digital Management</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js">
+// ==================== FINANCE SECURITY SYSTEM ====================
+let financeAccessGranted = false;
+let finSessionTimer = null;
+let finSessionData  = null; // { name, mobile, flat, code, expireAt, durationMin }
+const ADMIN_WA = '919766893279';
+
+function showFinLockOverlay() {
+  document.getElementById('finLockOverlay').classList.add('show');
+  document.getElementById('finContent').style.display = 'none';
+  // Populate flat dropdown in request form
+  const sel = document.getElementById('finReqFlat');
+  if (sel.options.length <= 1) {
+    Object.keys(OWNERS).forEach(k => {
+      const o = document.createElement('option'); o.value = k; o.textContent = k; sel.appendChild(o);
+    });
+  }
+}
+
+function goToStep1() {
+  setFinStep(1);
+}
+
+function setFinStep(n) {
+  [1,2,3].forEach(i => {
+    document.getElementById('finStep'+i).classList.toggle('active', i===n);
+    const dot = document.getElementById('dot'+i);
+    dot.classList.remove('active','done');
+    if (i < n)  dot.classList.add('done');
+    if (i === n) dot.classList.add('active');
+  });
+}
+
+function submitFinanceRequest() {
+  const name   = document.getElementById('finReqName').value.trim();
+  const mobile = document.getElementById('finReqMobile').value.trim();
+  const flat   = document.getElementById('finReqFlat').value || 'N/A';
+  const errEl  = document.getElementById('finReqErr');
+
+  if (!name) { showEl(errEl,'⚠ Please enter your full name.'); return; }
+  if (!/^[6-9]\d{9}$/.test(mobile)) { showEl(errEl,'⚠ Enter a valid 10-digit mobile number.'); return; }
+  errEl.classList.remove('show');
+
+  // Save request info for later session tracking
+  finSessionData = { name, mobile, flat };
+
+  // Build WhatsApp message
+  const now  = new Date();
+  const ts   = now.toLocaleDateString('en-IN') + ' ' + now.toLocaleTimeString('en-IN');
+  const msg  = `Finance Access Request%0A` +
+               `Name: ${encodeURIComponent(name)}%0A` +
+               `Mobile: ${mobile}%0A` +
+               `Flat No: ${encodeURIComponent(flat)}%0A` +
+               `Request Time: ${encodeURIComponent(ts)}`;
+
+  // Log request to backend (fire-and-forget)
+  try {
+    google.script.run.logFinanceRequest({ name, mobile, flat, requestTime: ts });
+  } catch(e) {}
+
+  // Open WhatsApp
+  window.open('https://wa.me/' + ADMIN_WA + '?text=' + msg, '_blank');
+
+  setFinStep(2);
+}
+
+async function verifyFinanceCode() {
+  const code  = document.getElementById('finAccessCode').value.trim().toUpperCase();
+  const errEl = document.getElementById('finCodeErr');
+  if (code.length < 4) { showEl(errEl,'⚠ Enter the complete access code.'); return; }
+  if (!finSessionData) { showEl(errEl,'⚠ Please complete Step 1 first.'); goToStep1(); return; }
+
+  try {
+    const res = await gsRun('verifyFinanceCode', {
+      code,
+      name  : finSessionData.name,
+      mobile: finSessionData.mobile,
+      flat  : finSessionData.flat
+    });
+
+    if (res.status === 'success') {
+      errEl.classList.remove('show');
+      finSessionData.code        = code;
+      // Timer starts when user ENTERS Finance tab, not here
+      finSessionData.durationMin = res.durationMin;
+      finSessionData.durationMs  = res.durationMs;
+      finSessionData.approvedAt  = new Date().toLocaleString('en-IN');
+      finSessionData.expireAt    = null;
+      setFinStep(3);
+      const mins = res.durationMin;
+      document.getElementById('finSessionInfo').textContent =
+        `Welcome, ${finSessionData.name}! Press "Enter Finance Tab" — timer starts when you enter.`;
+    } else {
+      showEl(errEl, '❌ ' + (res.message || 'Invalid or expired code. Please try again.'));
+    }
+  } catch(e) {
+    showEl(errEl,'⚠ Verification failed. Please check your connection.');
+  }
+}
+
+function startFinCountdown(durationMs) {
+  const bar      = document.getElementById('finTimerBar');
+  const txt      = document.getElementById('finTimerText');
+  const startTs  = Date.now();
+  const endTs    = startTs + durationMs;
+
+  clearInterval(finSessionTimer);
+  finSessionTimer = setInterval(() => {
+    const remaining = endTs - Date.now();
+    if (remaining <= 0) {
+      clearInterval(finSessionTimer);
+      bar.style.width = '0%';
+      txt.textContent = 'Access Expired!';
+      expireFinanceAccess();
+      return;
+    }
+    const pct = (remaining / durationMs) * 100;
+    bar.style.width = pct + '%';
+    bar.style.background = pct > 50 ? 'linear-gradient(90deg,#10B981,#5B4FCF)'
+                          : pct > 20 ? 'linear-gradient(90deg,#F59E0B,#EF4444)'
+                          : '#EF4444';
+    const secs = Math.ceil(remaining / 1000);
+    const m = Math.floor(secs/60), s = secs%60;
+    txt.textContent = `⏱ ${m}:${s.toString().padStart(2,'0')} remaining`;
+  }, 1000);
+}
+
+function enterFinanceTab() {
+  financeAccessGranted = true;
+  document.getElementById('finLockOverlay').classList.remove('show');
+  document.getElementById('finContent').style.display = 'block';
+  loadFinancialData();
+
+  // ⏱ Timer starts NOW — when user actually enters Finance tab
+  const dMs = finSessionData.durationMs || (finSessionData.durationMin * 60 * 1000);
+  finSessionData.expireAt  = Date.now() + dMs;
+  finSessionData.enteredAt = new Date().toLocaleString('en-IN');
+  startFinCountdown(dMs);
+
+  // Log session + notify admin
+  try {
+    google.script.run.logFinanceSession({
+      ...finSessionData,
+      action      : 'start',
+      sessionStart: finSessionData.enteredAt
+    });
+    google.script.run.registerLiveFinanceSession({
+      name     : finSessionData.name,
+      mobile   : finSessionData.mobile,
+      flat     : finSessionData.flat,
+      code     : finSessionData.code,
+      duration : finSessionData.durationMin,
+      enteredAt: finSessionData.enteredAt,
+      expireAt : finSessionData.expireAt
+    });
+  } catch(e) {}
+}
+
+function expireFinanceAccess() {
+  financeAccessGranted = false;
+  clearInterval(finSessionTimer);
+
+  // Log session end
+  if (finSessionData) {
+    const elapsed = finSessionData.expireAt
+      ? Math.round((finSessionData.durationMin * 60 * 1000) / 60000) : 0;
+    try {
+      google.script.run.logFinanceSession({
+        ...finSessionData,
+        action      : 'expire',
+        sessionEnd  : new Date().toLocaleString('en-IN'),
+        durationUsed: finSessionData.durationMin + ' min'
+      });
+    } catch(e) {}
+  }
+
+  // Reset and show lock
+  finSessionData = null;
+  document.getElementById('finContent').style.display = 'none';
+  document.getElementById('finLockOverlay').classList.add('show');
+  // Reset steps
+  document.getElementById('finAccessCode').value = '';
+  document.getElementById('finCodeErr').classList.remove('show');
+  setFinStep(1);
+
+  alert('⏰ Finance access has expired. Please request again.');
+}
+
+// ---- Receipt download tracking ----
+function trackReceiptDownload(receiptName, receiptUrl) {
+  if (!finSessionData) return;
+  try {
+    google.script.run.logReceiptDownload({
+      userName   : finSessionData.name,
+      mobile     : finSessionData.mobile,
+      flat       : finSessionData.flat,
+      receiptName: receiptName,
+      receiptUrl : receiptUrl,
+      downloadAt : new Date().toLocaleString('en-IN')
+    });
+  } catch(e) {}
+}
+
+// Helper: show message element
+function showEl(el, msg) {
+  el.textContent = msg; el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 6000);
+}
+
+// Helper: google.script.run as Promise
+function gsRun(fn, payload) {
+  return new Promise((res, rej) => {
+    google.script.run
+      .withSuccessHandler(res)
+      .withFailureHandler(rej)
+      [fn](payload);
+  });
+}
+
+</script>
+  <style>
+    :root {
+      --primary: #5B4FCF;
+      --primary-dark: #4338CA;
+      --primary-light: #EEF2FF;
+      --accent: #06B6D4;
+      --success: #10B981;
+      --warning: #F59E0B;
+      --danger: #EF4444;
+      --bg: #F1F5F9;
+      --card: #FFFFFF;
+      --text: #1E293B;
+      --text-muted: #64748B;
+      --border: #E2E8F0;
+      --shadow: 0 4px 24px rgba(91,79,207,0.10);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { overscroll-behavior-y: contain; }
+    body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; overscroll-behavior-y: contain; }
+
+    /* ---- TOP HEADER ---- */
+    .top-header {
+      background: linear-gradient(135deg, var(--primary) 0%, #764ba2 100%);
+      color: #fff;
+      padding: 16px 20px 0;
+      box-shadow: 0 4px 20px rgba(91,79,207,0.25);
+    }
+    .header-top { display: flex; align-items: center; justify-content: center; gap: 14px; margin-bottom: 16px; }
+    .logo-circle {
+      width: 52px; height: 52px; border-radius: 50%;
+      background: rgba(255,255,255,0.2);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px; font-weight: 700; flex-shrink: 0;
+      border: 2px solid rgba(255,255,255,0.35);
+    }
+    .header-title h1 { font-size: 18px; font-weight: 700; }
+    .header-title p { font-size: 12px; opacity: 0.8; margin-top: 2px; }
+
+    /* ---- TABS ---- */
+    .tab-nav { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 0; scrollbar-width: none; justify-content: center; }
+    .tab-nav::-webkit-scrollbar { display: none; }
+    .tab-btn {
+      flex-shrink: 0; padding: 10px 16px;
+      border: none; background: transparent; color: rgba(255,255,255,0.7);
+      font-size: 13px; font-weight: 600; cursor: pointer;
+      border-radius: 8px 8px 0 0; transition: all 0.2s;
+      white-space: nowrap;
+    }
+    .tab-btn:hover { background: rgba(255,255,255,0.1); color: #fff; }
+    .tab-btn.active { background: var(--bg); color: var(--primary); }
+
+    /* ---- MAIN CONTENT ---- */
+    .main { max-width: 600px; margin: 0 auto; padding: 20px 16px; }
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+
+    /* ---- CARDS ---- */
+    .card {
+      background: var(--card); border-radius: 16px;
+      padding: 22px; box-shadow: var(--shadow); margin-bottom: 18px;
+      border: 1px solid var(--border);
+    }
+    .card-title { font-size: 15px; font-weight: 700; color: var(--text); margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+    .card-title span { font-size: 18px; }
+
+    /* ---- FORM ELEMENTS ---- */
+    .form-group { margin-bottom: 14px; }
+    label { display: block; font-size: 13px; font-weight: 600; color: var(--text-muted); margin-bottom: 5px; }
+    input, select, textarea {
+      width: 100%; padding: 11px 14px;
+      border: 1.5px solid var(--border); border-radius: 10px;
+      background: #F8FAFC; font-size: 14px; color: var(--text);
+      transition: border 0.2s;
+      -webkit-appearance: none;
+    }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary); background: #fff; }
+
+    /* ---- MONTH MULTI SELECT ---- */
+    .month-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 6px; }
+    .month-chip {
+      padding: 8px 6px; border-radius: 8px; border: 1.5px solid var(--border);
+      background: #F8FAFC; font-size: 12px; font-weight: 600; text-align: center;
+      cursor: pointer; transition: all 0.18s; color: var(--text-muted);
+      user-select: none;
+    }
+    .month-chip.selected { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .month-chip:hover:not(.selected) { border-color: var(--primary); color: var(--primary); background: var(--primary-light); }
+
+    /* ---- YEAR SELECTOR ---- */
+    .year-row { display: flex; gap: 8px; margin-bottom: 10px; align-items: center; }
+    .year-row label { margin: 0; white-space: nowrap; }
+    .year-row select { flex: 1; }
+
+    /* ---- BUTTONS ---- */
+    .btn-primary {
+      width: 100%; padding: 13px; border-radius: 12px; border: none;
+      background: linear-gradient(135deg, var(--primary), #764ba2);
+      color: #fff; font-size: 15px; font-weight: 700; cursor: pointer;
+      transition: opacity 0.2s; box-shadow: 0 4px 14px rgba(91,79,207,0.30);
+    }
+    .btn-primary:hover { opacity: 0.92; }
+    .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-green { background: linear-gradient(135deg, #10B981, #34D399); box-shadow: 0 4px 14px rgba(16,185,129,0.25); }
+    .btn-sm { padding: 8px 14px; border-radius: 8px; border: none; font-size: 13px; font-weight: 600; cursor: pointer; }
+
+    /* ---- MESSAGES ---- */
+    .msg { display: none; padding: 12px 16px; border-radius: 10px; font-weight: 600; font-size: 14px; margin-bottom: 14px; }
+    .msg.show { display: block; }
+    .msg-success { background: #D1FAE5; color: #065F46; border: 1px solid #6EE7B7; }
+    .msg-error { background: #FEE2E2; color: #991B1B; border: 1px solid #FCA5A5; }
+    .msg-info { background: #DBEAFE; color: #1E40AF; border: 1px solid #93C5FD; }
+
+    /* ---- QR SECTION ---- */
+    #qrSection { display: none; margin-top: 6px; }
+    .qr-card { background: #fff; border-radius: 14px; overflow: hidden; border: 1px solid var(--border); }
+    .qr-header-bar {
+      background: linear-gradient(135deg, var(--primary), #764ba2);
+      color: #fff; padding: 16px; text-align: center;
+    }
+    .qr-header-bar h3 { font-size: 17px; }
+    .qr-header-bar p { font-size: 11px; opacity: 0.85; margin-top: 3px; }
+    .qr-body { padding: 18px; }
+    #qrImage { display: block; margin: 0 auto 16px; border-radius: 10px; border: 2px solid var(--border); background: #fff; max-width: 200px; }
+    .detail-table { border: 1.5px solid #BAE6FD; border-radius: 10px; overflow: hidden; margin-bottom: 14px; }
+    .detail-row { display: flex; justify-content: space-between; padding: 9px 14px; font-size: 13px; border-bottom: 1px solid #E0F2FE; }
+    .detail-row:last-child { border-bottom: none; }
+    .detail-row:nth-child(even) { background: #F0F9FF; }
+    .detail-label { font-weight: 600; color: var(--text); }
+    .detail-value { color: #0369A1; font-weight: 700; }
+    .notice-box { background: #FFF7ED; border: 1.5px solid #FED7AA; border-radius: 10px; padding: 12px 14px; font-size: 12px; line-height: 1.6; margin-bottom: 14px; }
+    .notice-item { display: flex; gap: 8px; margin-bottom: 8px; }
+    .notice-item:last-child { margin-bottom: 0; }
+    .action-row { display: flex; gap: 10px; }
+    .action-row .btn-sm { flex: 1; }
+
+    /* ---- SPINNER ---- */
+    .spinner-wrap { display: none; text-align: center; padding: 20px; }
+    .spinner { width: 38px; height: 38px; border: 4px solid #E2E8F0; border-top-color: var(--primary); border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 10px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ---- FINANCIAL TAB ---- */
+    .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 18px; }
+    .stat-card { background: var(--card); border-radius: 12px; padding: 14px 12px; text-align: center; border: 1px solid var(--border); box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+    .stat-card .amount { font-size: 17px; font-weight: 800; }
+    .stat-card .label { font-size: 10px; color: var(--text-muted); margin-top: 3px; font-weight: 600; text-transform: uppercase; }
+    .stat-income .amount { color: var(--success); }
+    .stat-expense .amount { color: var(--danger); }
+    .stat-balance .amount { color: var(--primary); }
+    .chart-wrap { position: relative; height: 200px; margin-bottom: 8px; }
+    .entry-list .entry-item { border-bottom: 1px solid var(--border); padding: 12px 0; }
+    .entry-item:last-child { border-bottom: none; }
+    .entry-top { display: flex; justify-content: space-between; align-items: center; }
+    .entry-desc { font-size: 14px; font-weight: 600; }
+    .entry-date { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+    .entry-amount { font-size: 15px; font-weight: 800; cursor: pointer; }
+    .entry-amount.income { color: var(--success); }
+    .entry-amount.expense { color: var(--danger); }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 10px; font-weight: 700; text-transform: uppercase; }
+    .badge-income { background: #D1FAE5; color: #065F46; }
+    .badge-expense { background: #FEE2E2; color: #991B1B; }
+    .no-data { text-align: center; padding: 30px 20px; color: var(--text-muted); font-size: 14px; }
+    .month-select-row { display: flex; gap: 10px; margin-bottom: 16px; }
+    .month-select-row select { flex: 1; }
+    .loading-text { text-align: center; padding: 20px; color: var(--text-muted); font-size: 13px; }
+
+    /* ---- COMING SOON TABS ---- */
+    .coming-soon-wrap { text-align: center; padding: 50px 20px; }
+    .coming-soon-icon { font-size: 60px; margin-bottom: 16px; }
+    .coming-soon-wrap h2 { font-size: 22px; font-weight: 800; color: var(--text); margin-bottom: 8px; }
+    .coming-soon-wrap p { color: var(--text-muted); font-size: 14px; line-height: 1.6; max-width: 300px; margin: 0 auto 20px; }
+    .coming-badge { display: inline-block; background: linear-gradient(135deg, var(--primary), #764ba2); color: #fff; padding: 8px 22px; border-radius: 20px; font-size: 13px; font-weight: 700; letter-spacing: 1px; }
+    .feature-list { text-align: left; max-width: 280px; margin: 20px auto 0; }
+    .feature-item { display: flex; gap: 10px; padding: 8px 0; font-size: 13px; color: var(--text-muted); border-bottom: 1px solid var(--border); }
+    .feature-item:last-child { border-bottom: none; }
+
+    /* ---- PURPOSE SECTION ---- */
+    #otherChargeField, #multiMonthSection { display: none; }
+    .purpose-order-note { font-size: 11px; color: var(--text-muted); margin-top: 5px; }
+
+    /* ---- RECEIPT MODAL ---- */
+    .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 1000; align-items: center; justify-content: center; padding: 20px; }
+    .modal-overlay.show { display: flex; }
+    .modal-box { background: #fff; border-radius: 16px; max-width: 500px; width: 100%; max-height: 80vh; overflow-y: auto; }
+    .modal-header { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+    .modal-body { padding: 20px; }
+    .modal-close { background: none; border: none; font-size: 22px; cursor: pointer; color: var(--text-muted); }
+
+
+    /* ===== FINANCE SECURITY SYSTEM ===== */
+    .fin-lock-overlay { display:none; position:absolute; inset:0; background:var(--bg); z-index:50; padding:20px; }
+    .fin-lock-overlay.show { display:block; }
+    #tab-content-finance { position:relative; }
+
+    .lock-card { background:#fff; border-radius:18px; padding:28px 22px; border:1px solid var(--border); box-shadow:0 6px 30px rgba(91,79,207,.12); max-width:420px; margin:0 auto; }
+    .lock-icon { width:64px;height:64px;border-radius:50%;background:linear-gradient(135deg,var(--primary),#764ba2);display:flex;align-items:center;justify-content:center;font-size:28px;margin:0 auto 14px; }
+    .lock-card h2 { font-size:18px;font-weight:800;text-align:center;margin-bottom:6px; }
+    .lock-card p  { font-size:13px;color:var(--text-muted);text-align:center;margin-bottom:20px;line-height:1.6; }
+
+    .step-indicator { display:flex;gap:6px;justify-content:center;margin-bottom:20px; }
+    .step-dot { width:10px;height:10px;border-radius:50%;background:var(--border);transition:all .3s; }
+    .step-dot.active { background:var(--primary); transform:scale(1.3); }
+    .step-dot.done   { background:var(--success); }
+
+    .access-badge { display:inline-flex;align-items:center;gap:8px;background:#D1FAE5;color:#065F46;padding:10px 18px;border-radius:30px;font-weight:700;font-size:14px;margin:0 auto 16px;display:flex;justify-content:center; }
+    .timer-bar-wrap { background:#E2E8F0;border-radius:20px;height:8px;margin:10px 0 6px;overflow:hidden; }
+    .timer-bar { height:100%;border-radius:20px;background:linear-gradient(90deg,var(--success),var(--primary));transition:width 1s linear; }
+    .timer-text { font-size:13px;font-weight:700;color:var(--primary);text-align:center; }
+
+    .code-input-wrap { position:relative;margin-bottom:14px; }
+    .code-input { letter-spacing:6px;font-size:22px;font-weight:800;text-align:center;text-transform:uppercase;padding:14px; }
+    .fin-step { display:none; } .fin-step.active { display:block; }
+
+    @media (max-width: 480px) {
+      .stat-grid { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+      .stat-card .amount { font-size: 14px; }
+      .main { padding: 16px 12px; }
+      .action-row { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="top-header">
+  <div class="header-top">
+    <div class="logo-circle">KR</div>
+    <div class="header-title">
+      <h1>Kala Residency</h1>
+      <p>Society Digital Management System</p>
+    </div>
+  </div>
+  <nav class="tab-nav" role="tablist">
+    <button class="tab-btn active" onclick="switchTab('payment')" id="tab-payment">💳 Payment</button>
+    <button class="tab-btn" onclick="switchTab('finance')" id="tab-finance">📊 Finance</button>
+    <button class="tab-btn" onclick="switchTab('marketplace')" id="tab-marketplace">🛍️ Marketplace</button>
+    <button class="tab-btn" onclick="switchTab('classes')" id="tab-classes">🎓 Classes</button>
+  </nav>
+</div>
+
+<div class="main">
+
+  <!-- ====== TAB 1: PAYMENT ====== -->
+  <div class="tab-content active" id="tab-content-payment">
+    <div class="card">
+      <div class="card-title"><span>💳</span> Maintenance Payment</div>
+
+      <div id="successMsg" class="msg msg-success"></div>
+      <div id="errorMsg" class="msg msg-error"></div>
+      <div id="infoMsg" class="msg msg-info"></div>
+
+      <div class="spinner-wrap" id="loader">
+        <div class="spinner"></div>
+        <p style="font-size:13px;color:var(--text-muted)">Processing...</p>
+      </div>
+
+      <form id="payForm">
+        <!-- Flat -->
+        <div class="form-group">
+          <label>Flat / Shop Number</label>
+          <select id="flat" required>
+            <option value="">Select your flat/shop</option>
+          </select>
+        </div>
+
+        <!-- Name -->
+        <div class="form-group">
+          <label>Full Name</label>
+          <input id="userName" type="text" placeholder="Enter your name" required />
+        </div>
+
+        <!-- Payment Purpose (ABOVE amount as per prompt) -->
+        <div class="form-group">
+          <label>Payment Purpose</label>
+          <select id="purpose" required onchange="handlePurposeChange()">
+            <option value="Maintenance">Maintenance</option>
+            <option value="Water Tank Charges">Water Tank Charges</option>
+            <option value="Other Charges">Other Charges</option>
+          </select>
+        </div>
+
+        <!-- Other Charges text -->
+        <div class="form-group" id="otherChargeField">
+          <label>Specify Charge Purpose</label>
+          <input id="otherChargeText" type="text" placeholder="e.g. Lift Repair, Generator Charges..." />
+        </div>
+
+        <!-- Maintenance Month Type -->
+        <div class="form-group" id="monthTypeSection">
+          <label>Month Type</label>
+          <select id="monthType" onchange="handleMonthTypeChange()">
+            <option value="current">Current Month</option>
+            <option value="other">Other Months (Pending / Advance)</option>
+          </select>
+        </div>
+
+        <!-- Multi Month Selector -->
+        <div class="form-group" id="multiMonthSection">
+          <label>Select Year</label>
+          <div class="year-row">
+            <select id="yearSelect" onchange="renderMonthChips()">
+            </select>
+          </div>
+          <label style="margin-top:10px">Select Months <span style="font-weight:400;color:var(--text-muted)">(Multiple allowed)</span></label>
+          <div class="month-grid" id="monthGrid"></div>
+          <p class="purpose-order-note" id="selectedMonthsLabel" style="margin-top:8px;color:var(--primary);font-weight:600;"></p>
+        </div>
+
+        <!-- Single Month (current) -->
+        <div class="form-group" id="singleMonthSection">
+          <label>Payment Month</label>
+          <input id="singleMonth" type="month" required />
+        </div>
+
+        <!-- Amount -->
+        <div class="form-group">
+          <label>Amount (₹)</label>
+          <input id="amount" type="number" min="1" placeholder="Auto-calculated or enter manually" required />
+          <p class="purpose-order-note" id="amountNote"></p>
+        </div>
+
+        <!-- Pending Charges Notice -->
+        <div class="form-group" id="pendingChargesBox" style="display:none;background:#FFFBEB;border:1.5px solid #FDE68A;border-radius:12px;padding:14px;">
+          <div id="pendingChargesList" style="font-size:13px;"></div>
+          <div id="pendingChargesNote" style="font-size:12.5px;color:#92400E;margin-top:8px;line-height:1.5;"></div>
+          <a id="pendingWhatsappBtn" href="#" target="_blank" rel="noopener" style="display:none;margin-top:10px;background:#25D366;color:#fff;text-align:center;padding:10px;border-radius:9px;font-size:13px;font-weight:700;text-decoration:none;">
+            💬 WhatsApp Admin – Pending Clear
+          </a>
+        </div>
+
+        <button class="btn-primary" type="submit" id="generateBtn">
+          🔐 Generate Payment QR Code
+        </button>
+      </form>
+    </div>
+
+    <!-- QR Section -->
+    <div id="qrSection">
+      <div class="qr-card">
+        <div class="qr-header-bar">
+          <h3>🏢 Kala Residency</h3>
+          <p>Secure & Verified Online Payment System</p>
+        </div>
+        <div class="qr-body">
+          <img id="qrImage" alt="Payment QR Code" src="" width="200" height="200" />
+
+          <div class="detail-table">
+            <div class="detail-row"><span class="detail-label">Flat / Shop</span><span class="detail-value" id="qrFlat">-</span></div>
+            <div class="detail-row"><span class="detail-label">Name</span><span class="detail-value" id="qrName">-</span></div>
+            <div class="detail-row"><span class="detail-label">Amount</span><span class="detail-value" id="qrAmount">-</span></div>
+            <div class="detail-row"><span class="detail-label">Purpose</span><span class="detail-value" id="qrPurpose">-</span></div>
+            <div class="detail-row"><span class="detail-label">Month(s)</span><span class="detail-value" id="qrMonth">-</span></div>
+            <div class="detail-row"><span class="detail-label">Payment ID</span><span class="detail-value" id="qrPaymentId">-</span></div>
+          </div>
+
+          <div class="notice-box">
+            <div class="notice-item">
+              <span>📢</span>
+              <span>महत्वाचे: पेमेंट निश्चित झाल्यानंतर, पेमेंट रसीद स्क्रीनशॉट Kala Residency WhatsApp ग्रुप वर शेअर करणे विसरू नका.</span>
+            </div>
+            <div class="notice-item">
+              <span>⚠️</span>
+              <span>हा QR फक्त एकदाच वापरा — वापरल्यानंतर मोबाईल गॅलरीमधून Delete करा.</span>
+            </div>
+          </div>
+
+          <div class="action-row" style="display:flex;flex-direction:column;gap:10px;">
+            <button type="button" class="btn-sm btn-primary btn-green" style="width:100%;padding:13px;font-size:15px;" id="downloadQR">⬇️ Download QR (JPEG)</button>
+            <button type="button" class="btn-sm btn-primary" style="width:100%;padding:13px;font-size:15px;background:#1E1B4B;color:#FDE047;border:2px solid #F59E0B;" id="shareQR" onclick="handleShareQR()">📤 Share QR Directly</button>
+            <a id="upiAppPayBtn" href="#" style="display:block;width:100%;padding:12px;border-radius:10px;background:#EFF6FF;color:#1D4ED8;border:2px solid #3B82F6;font-size:14px;font-weight:800;text-align:center;text-decoration:none;">📲 Open UPI App to Pay</a>
+            <button type="button" class="btn-sm btn-primary" style="width:100%;padding:12px;background:linear-gradient(135deg,#5B4FCF,#764ba2)" onclick="resetPaymentForm()">🔄 New Payment</button>
+          </div>
+
+          <p style="font-size:10px;color:var(--text-muted);text-align:center;margin-top:12px">Generated by Kala Residency Online Payment System</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====== TAB 2: FINANCE ====== -->
+  <div class="tab-content" id="tab-content-finance">
+
+    <!-- SECURITY LOCK OVERLAY (shown until access granted) -->
+    <div class="fin-lock-overlay show" id="finLockOverlay">
+      <div class="lock-card">
+        <div class="lock-icon">🔐</div>
+        <h2>Finance Tab — Secure Access</h2>
+
+        <!-- Marathi Instructions -->
+        <div style="background:linear-gradient(135deg,#EEF2FF,#F0FDF4);border:1.5px solid #C7D2FE;border-radius:12px;padding:14px 16px;margin-bottom:18px;text-align:left">
+          <div style="font-size:13px;font-weight:700;color:#4338CA;margin-bottom:10px;text-align:center">📋 फायनान्स माहिती पाहण्यासाठी खालील प्रक्रिया पूर्ण करा</div>
+          <div style="display:flex;flex-direction:column;gap:9px">
+            <div style="display:flex;gap:10px;align-items:flex-start">
+              <span style="min-width:24px;height:24px;border-radius:50%;background:#4338CA;color:#fff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0">१</span>
+              <span style="font-size:13px;color:#1E293B;line-height:1.5">आपले <b>नाव व मोबाईल नंबर</b> भरून <b>Access Request</b> बटनावर क्लिक करा.</span>
+            </div>
+            <div style="display:flex;gap:10px;align-items:flex-start">
+              <span style="min-width:24px;height:24px;border-radius:50%;background:#059669;color:#fff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0">२</span>
+              <span style="font-size:13px;color:#1E293B;line-height:1.5">आपल्या <b>WhatsApp</b> मधून Admin कडे Access Request Message पाठवला जाईल.</span>
+            </div>
+            <div style="display:flex;gap:10px;align-items:flex-start">
+              <span style="min-width:24px;height:24px;border-radius:50%;background:#D97706;color:#fff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0">३</span>
+              <span style="font-size:13px;color:#1E293B;line-height:1.5">Admin कडून मिळालेला <b>तात्पुरता Access Code</b> टाकल्यानंतर आपण <b>ठराविक वेळेसाठी</b> Finance माहिती पाहू शकता.</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="step-indicator">
+          <div class="step-dot active" id="dot1"></div>
+          <div class="step-dot" id="dot2"></div>
+          <div class="step-dot" id="dot3"></div>
+        </div>
+
+        <!-- STEP 1: Request Form -->
+        <div class="fin-step active" id="finStep1">
+          <div class="form-group">
+            <label>Full Name *</label>
+            <input type="text" id="finReqName" placeholder="Enter your full name"/>
+          </div>
+          <div class="form-group">
+            <label>Mobile Number *</label>
+            <input type="tel" id="finReqMobile" placeholder="10-digit mobile number" maxlength="10"/>
+          </div>
+          <div class="form-group">
+            <label>Flat Number (if known)</label>
+            <select id="finReqFlat">
+              <option value="">Not applicable / Unknown</option>
+            </select>
+          </div>
+          <div id="finReqErr" class="msg msg-error"></div>
+          <button class="btn-primary" onclick="submitFinanceRequest()" style="display:flex;align-items:center;justify-content:center;gap:8px">
+            <span style="font-size:18px">💬</span> Request via WhatsApp
+          </button>
+          <p style="font-size:11px;color:var(--text-muted);text-align:center;margin-top:10px">
+            This will open WhatsApp with a pre-filled message to Admin (9766893279)
+          </p>
+        </div>
+
+        <!-- STEP 2: Enter Access Code -->
+        <div class="fin-step" id="finStep2">
+          <div style="background:#FFF7ED;border:1.5px solid #FED7AA;border-radius:12px;padding:14px;margin-bottom:16px;font-size:13px;text-align:center">
+            ✅ Request sent! Admin will share a <b>temporary access code</b> with you on WhatsApp.<br>Enter the code below.
+          </div>
+          <div class="form-group code-input-wrap">
+            <label>Enter Access Code</label>
+            <input type="text" id="finAccessCode" class="code-input" placeholder="XXXXXX" maxlength="6"
+              oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9]/g,'')"/>
+          </div>
+          <div id="finCodeErr" class="msg msg-error"></div>
+          <button class="btn-primary" onclick="verifyFinanceCode()">🔓 Unlock Finance Tab</button>
+          <button onclick="goToStep1()" style="width:100%;margin-top:10px;background:none;border:none;color:var(--text-muted);font-size:13px;cursor:pointer">← Go Back</button>
+        </div>
+
+        <!-- STEP 3: Access Granted -->
+        <div class="fin-step" id="finStep3">
+          <div class="access-badge">✅ Access Granted!</div>
+          <div id="finSessionInfo" style="font-size:13px;color:var(--text-muted);text-align:center;margin-bottom:14px"></div>
+          <div class="timer-bar-wrap"><div class="timer-bar" id="finTimerBar" style="width:100%"></div></div>
+          <div class="timer-text" id="finTimerText">Loading...</div>
+          <button class="btn-primary" id="finEnterBtn" onclick="enterFinanceTab()" style="margin-top:16px">📊 Open Finance Dashboard</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ACTUAL FINANCE CONTENT (hidden until access) -->
+    <div id="finContent" style="display:none">
+    <div class="card">
+      <div class="card-title"><span>📊</span> Financial Dashboard</div>
+
+      <div class="month-select-row">
+        <select id="finMonthSelect" onchange="loadFinancialData()">
+          <option value="all">All Months</option>
+          <option value="01">January</option>
+          <option value="02">February</option>
+          <option value="03">March</option>
+          <option value="04">April</option>
+          <option value="05">May</option>
+          <option value="06">June</option>
+          <option value="07">July</option>
+          <option value="08">August</option>
+          <option value="09">September</option>
+          <option value="10">October</option>
+          <option value="11">November</option>
+          <option value="12">December</option>
+        </select>
+        <select id="finYearSelect" onchange="loadFinancialData()">
+        </select>
+      </div>
+      <!-- Category filter row -->
+      <div class="month-select-row" style="margin-top:-8px">
+        <select id="finTypeFilter" onchange="applyFinFilter()" style="flex:1">
+          <option value="all">All Entries</option>
+          <option value="income">Income Only</option>
+          <option value="expense">Expense Only</option>
+          <option value="Maintenance">Maintenance</option>
+          <option value="Water Tank Charges">Water Tank</option>
+          <option value="Other Charges">Other Charges</option>
+          <option value="Office Expense">Office Expense</option>
+          <option value="Salary">Salary</option>
+        </select>
+      </div>
+
+      <div class="stat-grid">
+        <div class="stat-card stat-income">
+          <div class="amount" id="totalIncome">₹0</div>
+          <div class="label">Collection</div>
+        </div>
+        <div class="stat-card stat-expense">
+          <div class="amount" id="totalExpense">₹0</div>
+          <div class="label">Expenses</div>
+        </div>
+        <div class="stat-card stat-balance">
+          <div class="amount" id="totalBalance">₹0</div>
+          <div class="label">Balance</div>
+        </div>
+      </div>
+
+      <div class="chart-wrap">
+        <canvas id="finChart"></canvas>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>📋</span> Transaction Entries</div>
+      <div id="finEntryList" class="entry-list">
+        <div class="loading-text">Loading financial data...</div>
+      </div>
+    </div>
+  </div>
+    </div><!-- /finContent -->
+  </div><!-- /tab-content-finance -->
+
+  <!-- ====== TAB 3: MARKETPLACE ====== -->
+  <div class="tab-content" id="tab-content-marketplace">
+    <div class="card" style="padding:0;overflow:hidden">
+      <div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px">
+        <div class="card-title" style="margin-bottom:0"><span>🛍️</span> Ashwamegh Market</div>
+        <a href="https://dkapoore.github.io/Ashwamegh-Market/" target="_blank" rel="noopener" style="font-size:12px;color:var(--primary);font-weight:600;text-decoration:none;white-space:nowrap">↗ Open Full</a>
+      </div>
+      <div style="position:relative;width:100%;height:75vh;min-height:480px;background:#F8FAFC">
+        <iframe
+          id="marketplaceFrame"
+          src="https://dkapoore.github.io/Ashwamegh-Market/"
+          style="width:100%;height:100%;border:none;display:block"
+          loading="lazy"
+          onload="document.getElementById('marketplaceLoader').style.display='none'"
+          title="Ashwamegh Market">
+        </iframe>
+        <div id="marketplaceLoader" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#F8FAFC">
+          <div class="spinner"></div>
+          <p style="font-size:13px;color:var(--text-muted);margin-top:10px">Loading Marketplace...</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====== TAB 4: CLASSES ====== -->
+  <div class="tab-content" id="tab-content-classes">
+    <div class="card" style="padding:0;overflow:hidden">
+      <div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px">
+        <div class="card-title" style="margin-bottom:0"><span>🎓</span> Community Classes Center</div>
+        <a href="https://dkapoore.github.io/Community-Classes-Center/" target="_blank" rel="noopener" style="font-size:12px;color:var(--primary);font-weight:600;text-decoration:none;white-space:nowrap">↗ Open Full</a>
+      </div>
+      <div style="position:relative;width:100%;height:75vh;min-height:480px;background:#F8FAFC">
+        <iframe
+          id="classesFrame"
+          src="https://dkapoore.github.io/Community-Classes-Center/"
+          style="width:100%;height:100%;border:none;display:block"
+          loading="lazy"
+          onload="document.getElementById('classesLoader').style.display='none'"
+          title="Community Classes Center">
+        </iframe>
+        <div id="classesLoader" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#F8FAFC">
+          <div class="spinner"></div>
+          <p style="font-size:13px;color:var(--text-muted);margin-top:10px">Loading Classes...</p>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+</div>
+
+<!-- Receipt Modal -->
+<div class="modal-overlay" id="receiptModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <strong>Receipt Preview</strong>
+      <button class="modal-close" onclick="closeReceiptModal()">✕</button>
+    </div>
+    <div class="modal-body" id="receiptModalBody"></div>
+  </div>
+</div>
+
+<script>
+// ==================== CONFIGURATION ====================
+const UPI_PA = "9766893279@kotak811";
+const UPI_PN = "DEVENDRA KAPOORE";
+const UPI_CU = "INR";
+const MAINTENANCE_RATE = 500;
+const ADMIN_WHATSAPP_NUMBER = "919766893279"; // 91 + 9766893279
+
+const OWNERS = {
+  "Flat 1": "BAGUL", "Flat 2": "GAYDHANI", "Flat 3": "GAIKWAD",
+  "Flat 4": "MEHENDALE", "Flat 5": "GAIKWAD", "Flat 6": "DABHADE",
+  "Flat 7": "Khandgune", "Flat 8": "S SHARMA", "Flat 9": "BANCHHODE",
+  "Flat 10": "KARCHE", "Flat 11": "SAPKAL", "Flat 12": "DUGDHE",
+  "Flat 13": "ZOPE", "Flat 14": "WAGHMARE", "Flat 15": "JOGI",
+  "Flat 16": "BHAVSAR", "Flat 17": "B PATIL", "Flat 18": "V PATIL",
+  "Flat 19": "KAPOORE", "Flat 20": "SHARMA", "Flat 21": "KHANDARE",
+  "Shop 1": "SHOP 1", "Shop 2": "SHOP 2", "Shop 3": "SHOP 3",
+  "Shop 4": "SHOP 4", "Shop 5": "SHOP 5"
+};
+
+const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const MONTHS_SHORT = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+
+let selectedMonths = [];
+let currentPaymentId = null;
+let finChart = null;
+
+// ==================== INIT ====================
+document.addEventListener('DOMContentLoaded', function() {
+  populateFlatDropdown();
+  setupYearSelects();
+  setCurrentMonth();
+  renderMonthChips();
+  setupEventListeners();
+  // Maintenance is default selected — show month type section on load
+  handlePurposeChange();
+  // Auto-load financial data
+  loadFinancialData();
+  // Silent visitor heartbeat — ping every 2 minutes so admin sees "Active Now"
+  startVisitorHeartbeat();
+  // Restore finance access flow if the tab was reloaded mid-flow (e.g. WhatsApp back button)
+  restoreFinFlowState();
+});
+
+// ==================== VISITOR HEARTBEAT ====================
+function startVisitorHeartbeat() {
+  // Ping immediately on load, then every 2 minutes
+  sendVisitorPing();
+  setInterval(sendVisitorPing, 2 * 60 * 1000);
+}
+
+function sendVisitorPing() {
+  try {
+    google.script.run.pingVisitor();
+  } catch(e) {
+    // Silent fail — don't disrupt user experience
+  }
+}
+
+
+function populateFlatDropdown() {
+  const sel = document.getElementById('flat');
+  Object.keys(OWNERS).forEach(k => {
+    const opt = document.createElement('option');
+    opt.value = k; opt.textContent = k;
+    sel.appendChild(opt);
+  });
+}
+
+function setupYearSelects() {
+  const yr = new Date().getFullYear();
+  ['yearSelect','finYearSelect'].forEach(id => {
+    const sel = document.getElementById(id);
+    for (let y = yr+1; y >= yr-3; y--) {
+      const opt = document.createElement('option');
+      opt.value = y; opt.textContent = y;
+      if (y === yr) opt.selected = true;
+      sel.appendChild(opt);
+    }
+  });
+  // Set current month in finMonthSelect
+  const cm = (new Date().getMonth()+1).toString().padStart(2,'0');
+  const finSel = document.getElementById('finMonthSelect');
+  for (let i = 0; i < finSel.options.length; i++) {
+    if (finSel.options[i].value === cm) { finSel.selectedIndex = i; break; }
+  }
+}
+
+function setCurrentMonth() {
+  const now = new Date();
+  document.getElementById('singleMonth').value = now.toISOString().slice(0,7);
+}
+
+function setupEventListeners() {
+  document.getElementById('flat').addEventListener('change', function() {
+    const f = this.value;
+    if (f && OWNERS[f]) document.getElementById('userName').value = OWNERS[f];
+    else document.getElementById('userName').value = '';
+    loadPendingChargesForFlat(f);
+  });
+  document.getElementById('payForm').addEventListener('submit', handleFormSubmit);
+  document.getElementById('downloadQR').addEventListener('click', handleDownloadQR);
+}
+
+// ==================== PENDING CHARGES (Flat-wise) ====================
+// Read-only fetch — purely informational. The actual one-time QR
+// inclusion + marking happens server-side inside calculatePayableAmount,
+// which only runs when the user actually generates a QR.
+let lastPendingSummary = null;
+
+function loadPendingChargesForFlat(flat) {
+  const box = document.getElementById('pendingChargesBox');
+  if (!flat) { box.style.display = 'none'; lastPendingSummary = null; return; }
+
+  try {
+    google.script.run.withSuccessHandler(function(res) {
+      lastPendingSummary = res;
+      renderPendingChargesBox(flat, res);
+    }).withFailureHandler(function() {
+      box.style.display = 'none';
+    }).getFlatPendingSummary(flat);
+  } catch(e) {
+    box.style.display = 'none';
+  }
+}
+
+function renderPendingChargesBox(flat, res) {
+  const box = document.getElementById('pendingChargesBox');
+  const listEl = document.getElementById('pendingChargesList');
+  const noteEl = document.getElementById('pendingChargesNote');
+  const waBtn = document.getElementById('pendingWhatsappBtn');
+
+  if (!res || res.status !== 'success' || !res.hasActive) {
+    box.style.display = 'none';
+    waBtn.style.display = 'none';
+    return;
+  }
+
+  let listHtml = '<strong style="font-size:13px;">⚠️ Pending Charges on your Flat:</strong><br/>';
+  (res.charges || []).forEach(c => {
+    listHtml += '<div style="display:flex;justify-content:space-between;margin-top:5px;">' +
+      '<span>' + escapeHtmlUser(c.chargeType || 'Pending Charge') + '</span>' +
+      '<span style="font-weight:700;">₹' + Number(c.amount).toLocaleString('en-IN') + '</span>' +
+    '</div>';
+  });
+  listHtml += '<div style="display:flex;justify-content:space-between;margin-top:8px;padding-top:8px;border-top:1px dashed #FDE68A;font-weight:800;">' +
+    '<span>Total Pending</span><span>₹' + Number(res.totalActive).toLocaleString('en-IN') + '</span></div>';
+  listEl.innerHTML = listHtml;
+
+  if (res.hasAlreadyIncluded) {
+    noteEl.innerHTML = '<strong>Important:</strong> Aapke previous pending charges (₹' + Number(res.totalAlreadyIncluded).toLocaleString('en-IN') + ') pehle ke payment QR me include kiye ja chuke hain. Agar aapne pending amount already pay kar diya hai, to Admin se verify karke pending charge remove/clear karwane ke liye WhatsApp karein.';
+    const msg = 'Hello Admin, Flat ' + flat + ' ka pending charge maine pay kar diya hai. Please payment verify karke pending charge ko system se clear/stop kar dijiye.';
+    waBtn.href = 'https://wa.me/' + ADMIN_WHATSAPP_NUMBER + '?text=' + encodeURIComponent(msg);
+    waBtn.style.display = 'block';
+  } else if (res.hasNotYetIncluded) {
+    noteEl.innerHTML = 'This pending amount (₹' + Number(res.totalNotYetIncluded).toLocaleString('en-IN') + ') will be added to your next Maintenance payment QR automatically.';
+    waBtn.style.display = 'none';
+  } else {
+    noteEl.innerHTML = '';
+    waBtn.style.display = 'none';
+  }
+
+  box.style.display = 'block';
+}
+
+function escapeHtmlUser(s) {
+  return (s === null || s === undefined) ? '' : String(s)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ==================== TAB SWITCHING ====================
+function switchTab(tab) {
+  if (tab === 'finance' && !financeAccessGranted) {
+    // Show the finance tab but with lock overlay
+    document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('tab-content-finance').classList.add('active');
+    document.getElementById('tab-finance').classList.add('active');
+    showFinLockOverlay();
+    return;
+  }
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-content-' + tab).classList.add('active');
+  document.getElementById('tab-' + tab).classList.add('active');
+  if (tab === 'finance') loadFinancialData();
+}
+
+// ==================== PAYMENT PURPOSE LOGIC ====================
+function handlePurposeChange() {
+  const purpose = document.getElementById('purpose').value;
+  const otherField = document.getElementById('otherChargeField');
+  const monthTypeSection = document.getElementById('monthTypeSection');
+  const multiMonthSection = document.getElementById('multiMonthSection');
+  const singleMonthSection = document.getElementById('singleMonthSection');
+  const amountInput = document.getElementById('amount');
+  const amountNote = document.getElementById('amountNote');
+
+  otherField.style.display = purpose === 'Other Charges' ? 'block' : 'none';
+
+  if (purpose === 'Maintenance') {
+    monthTypeSection.style.display = 'block';
+    handleMonthTypeChange();
+  } else {
+    monthTypeSection.style.display = 'none';
+    multiMonthSection.style.display = 'none';
+    singleMonthSection.style.display = 'block';
+    // Clear auto-amount
+    amountInput.value = '';
+    amountNote.textContent = '';
+  }
+}
+
+function handleMonthTypeChange() {
+  const type = document.getElementById('monthType').value;
+  const multi = document.getElementById('multiMonthSection');
+  const single = document.getElementById('singleMonthSection');
+
+  if (type === 'other') {
+    multi.style.display = 'block';
+    single.style.display = 'none';
+    recalcAmount();
+  } else {
+    multi.style.display = 'none';
+    single.style.display = 'block';
+    // Auto-fill current month and amount
+    const now = new Date();
+    document.getElementById('singleMonth').value = now.toISOString().slice(0,7);
+    document.getElementById('amount').value = MAINTENANCE_RATE;
+    document.getElementById('amountNote').textContent = `✓ Auto-calculated: ₹${MAINTENANCE_RATE} for 1 month`;
+  }
+}
+
+// ==================== MULTI MONTH CHIPS ====================
+function renderMonthChips() {
+  const grid = document.getElementById('monthGrid');
+  grid.innerHTML = '';
+  MONTHS_SHORT.forEach((m, i) => {
+    const chip = document.createElement('div');
+    chip.className = 'month-chip' + (selectedMonths.includes(i) ? ' selected' : '');
+    chip.textContent = m;
+    chip.onclick = () => toggleMonth(i);
+    grid.appendChild(chip);
+  });
+}
+
+function toggleMonth(idx) {
+  const pos = selectedMonths.indexOf(idx);
+  if (pos > -1) selectedMonths.splice(pos, 1);
+  else selectedMonths.push(idx);
+  selectedMonths.sort((a,b) => a-b);
+  renderMonthChips();
+  recalcAmount();
+  updateSelectedMonthsLabel();
+}
+
+function updateSelectedMonthsLabel() {
+  const year = document.getElementById('yearSelect').value;
+  const lbl = document.getElementById('selectedMonthsLabel');
+  if (selectedMonths.length === 0) { lbl.textContent = ''; return; }
+  const names = selectedMonths.map(i => MONTHS_SHORT[i] + ' ' + year);
+  lbl.textContent = '📅 Selected: ' + names.join(' + ');
+}
+
+function recalcAmount() {
+  const count = selectedMonths.length;
+  const amtInput = document.getElementById('amount');
+  const note = document.getElementById('amountNote');
+  if (count > 0) {
+    const total = MAINTENANCE_RATE * count;
+    amtInput.value = total;
+    note.textContent = `✓ Auto-calculated: ₹${MAINTENANCE_RATE} × ${count} month${count>1?'s':''} = ₹${total}`;
+  } else {
+    amtInput.value = '';
+    note.textContent = 'Please select at least one month';
+  }
+}
+
+function getMonthDescription() {
+  const purpose = document.getElementById('purpose').value;
+  if (purpose !== 'Maintenance') return document.getElementById('singleMonth').value;
+  const monthType = document.getElementById('monthType').value;
+  if (monthType === 'current') return document.getElementById('singleMonth').value;
+  // Multi-month
+  const year = document.getElementById('yearSelect').value;
+  if (selectedMonths.length === 0) return '';
+  return selectedMonths.map(i => MONTHS_SHORT[i] + ' ' + year).join(' + ');
+}
+
+// ==================== FORM SUBMIT ====================
+async function handleFormSubmit(e) {
+  e.preventDefault();
+  showLoader(true);
+
+  const flat = document.getElementById('flat').value.trim();
+  let name = document.getElementById('userName').value.trim();
+  name = capitalizeWords(name);
+  document.getElementById('userName').value = name;
+  let amount = document.getElementById('amount').value;
+  let purpose = document.getElementById('purpose').value;
+  const isMaintenance = (purpose === 'Maintenance');
+  if (purpose === 'Other Charges') {
+    const oc = document.getElementById('otherChargeText').value.trim();
+    if (oc) purpose = oc;
+  }
+  const monthDesc = getMonthDescription();
+
+  if (!flat || !name || !amount || !monthDesc) {
+    showMsg('errorMsg', '⚠ Please fill all required fields and select month(s).');
+    showLoader(false); return;
+  }
+
+  // ---- Centralized pending-charge inclusion (Maintenance QR only) ----
+  // This is the ONLY place a pending charge's amount is folded into a QR.
+  // It marks those charges as QR-included (one-time), but never clears
+  // them — clearance is Admin-only, done from the Admin panel.
+  let purposeForQr = purpose;
+  let pendingIdsCsv = '';
+  if (isMaintenance) {
+    try {
+      const calc = await new Promise((res, rej) => {
+        google.script.run.withSuccessHandler(res).withFailureHandler(rej).calculatePayableAmount(flat, amount);
+      });
+      if (calc && calc.status === 'success') {
+        amount = calc.totalPayable;
+        if (calc.pendingIncludedNowAmount > 0) {
+          purposeForQr = 'Maintenance ₹' + calc.currentCharge + ' + Pending Charges ₹' + calc.pendingIncludedNowAmount;
+        }
+        if (calc.pendingIncludedNow && calc.pendingIncludedNow.length) {
+          pendingIdsCsv = calc.pendingIncludedNow.map(p => p.id).join(',');
+        }
+      }
+      // Refresh the on-screen pending banner to reflect the new state
+      loadPendingChargesForFlat(flat);
+    } catch(err) {
+      // If the pending-charge check fails, fall back to the plain amount
+      // rather than blocking QR generation.
+    }
+  }
+
+  // Extract structured year & monthsCsv for exact Maintenance sheet sync
+  let payYear = '';
+  let payMonthsCsv = '';
+  if (isMaintenance && document.getElementById('monthType').value === 'other') {
+    payYear = document.getElementById('yearSelect').value;
+    payMonthsCsv = selectedMonths.map(i => String(i + 1).padStart(2, '0')).join(',');
+  } else {
+    const sm = document.getElementById('singleMonth').value; // YYYY-MM
+    const pts = sm.split('-');
+    if (pts.length === 2) { payYear = pts[0]; payMonthsCsv = pts[1]; }
+  }
+
+  currentPaymentId = 'KRP' + Date.now().toString().slice(-6);
+
+  // Format singleMonth YYYY-MM nicely for QR display if needed
+  let displayMonth = monthDesc;
+  if (/^\d{4}-\d{2}$/.test(monthDesc)) {
+    const p = monthDesc.split('-');
+    displayMonth = MONTHS_SHORT[parseInt(p[1], 10) - 1] + ' ' + p[0];
+  }
+
+  // Update QR display
+  document.getElementById('qrFlat').textContent = flat;
+  document.getElementById('qrName').textContent = name;
+  document.getElementById('qrAmount').textContent = '₹' + amount;
+  document.getElementById('qrPurpose').textContent = purposeForQr;
+  document.getElementById('qrMonth').textContent = displayMonth;
+  document.getElementById('qrPaymentId').textContent = currentPaymentId;
+
+  const note = flat + ' - ' + name + ' - ' + displayMonth + ' - ' + purposeForQr + ' - ' + currentPaymentId;
+  const upiLink = buildUpiLink(amount, note);
+  document.getElementById('qrImage').src = 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=' + encodeURIComponent(upiLink);
+  const upiAppBtn = document.getElementById('upiAppPayBtn');
+  if (upiAppBtn) upiAppBtn.href = upiLink;
+
+  document.getElementById('qrSection').style.display = 'block';
+  showMsg('successMsg', '✅ Payment QR Generated Successfully!');
+  document.getElementById('qrSection').scrollIntoView({ behavior: 'smooth' });
+
+  // Save to sheet (also syncs "QR Generated" to Admin Maintenance tab)
+  try {
+    const payload = {
+      flat, name, month: displayMonth, amount, purpose: purposeForQr,
+      paymentId: currentPaymentId, status: 'generated',
+      isMaintenance, year: payYear, monthsCsv: payMonthsCsv, pendingIdsCsv
+    };
+    const result = await new Promise((res, rej) => {
+      google.script.run.withSuccessHandler(res).withFailureHandler(rej).saveToSheet(payload);
+    });
+    if (result.status !== 'success') showMsg('infoMsg', 'ℹ Sheet save failed. ID: ' + currentPaymentId);
+  } catch(err) {
+    showMsg('infoMsg', 'ℹ Sheet update pending. QR is valid.');
+  }
+  showLoader(false);
+}
+
+function resetPaymentForm() {
+  document.getElementById('payForm').reset();
+  document.getElementById('qrSection').style.display = 'none';
+  selectedMonths = [];
+  renderMonthChips();
+  document.getElementById('otherChargeField').style.display = 'none';
+  document.getElementById('monthTypeSection').style.display = 'none';
+  document.getElementById('multiMonthSection').style.display = 'none';
+  document.getElementById('singleMonthSection').style.display = 'block';
+  document.getElementById('amountNote').textContent = '';
+  document.getElementById('pendingChargesBox').style.display = 'none';
+  setCurrentMonth();
+}
+
+// ==================== QR DOWNLOAD & DIRECT SHARE (NAVY/GOLD THEME + RED NOTICE BOX) ====================
+function getCurrentQrContext_() {
+  const flat = document.getElementById('qrFlat').textContent;
+  const name = document.getElementById('qrName').textContent;
+  const amount = document.getElementById('qrAmount').textContent.replace('₹','');
+  const month = document.getElementById('qrMonth').textContent;
+  const purpose = document.getElementById('qrPurpose').textContent;
+  const paymentId = document.getElementById('qrPaymentId').textContent;
+  const note = flat + ' - ' + name + ' - ' + month + ' - ' + purpose + ' - ' + paymentId;
+  const upiLink = buildUpiLink(amount, note);
+  return { upiLink, data: { flat, name, amount, month, purpose, paymentId } };
+}
+
+async function handleDownloadQR() {
+  const ctx = getCurrentQrContext_();
+  const framedQR = await generateFramedQRDataURL(ctx.upiLink, ctx.data);
+  if (!framedQR) { alert('Download failed, please try again.'); return; }
+  const a = document.createElement('a');
+  a.href = framedQR;
+  a.download = 'Kala_Residency_QR_' + ctx.data.flat.replace(/\s+/g,'_') + '_' + ctx.data.month.replace(/\s+/g,'_') + '.jpg';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+}
+
+async function handleShareQR() {
+  const ctx = getCurrentQrContext_();
+  const framedQR = await generateFramedQRDataURL(ctx.upiLink, ctx.data);
+  if (!framedQR) { alert('Could not prepare QR image for sharing.'); return; }
+
+  try {
+    const resp = await fetch(framedQR);
+    const blob = await resp.blob();
+    const fname = 'Kala_Residency_QR_' + ctx.data.flat.replace(/\s+/g,'_') + '.jpg';
+    const file = new File([blob], fname, { type: 'image/jpeg' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({
+        title: 'Kala Residency Payment QR — ' + ctx.data.flat,
+        text: ctx.data.flat + ' (' + ctx.data.name + ') — ₹' + ctx.data.amount + ' | ' + ctx.data.month + ' | ID: ' + ctx.data.paymentId,
+        files: [file]
+      });
+      return;
+    }
+    if (navigator.share) {
+      await navigator.share({
+        title: 'Kala Residency Payment QR — ' + ctx.data.flat,
+        text: ctx.data.flat + ' (' + ctx.data.name + ') — ₹' + ctx.data.amount + ' | ' + ctx.data.month + ' | ID: ' + ctx.data.paymentId + '\nUPI: ' + ctx.upiLink
+      });
+      return;
+    }
+  } catch(err) {
+    if (err && err.name === 'AbortError') return;
+  }
+
+  // Fallback for desktop browsers that don't support Web Share file sharing
+  const a = document.createElement('a');
+  a.href = framedQR;
+  a.download = 'Kala_Residency_QR_' + ctx.data.flat.replace(/\s+/g,'_') + '.jpg';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  alert('Direct share is not supported on this browser — QR JPEG downloaded so you can share it directly on WhatsApp!');
+}
+
+function qrRoundRect_(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function qrWrapText_(ctx, text, maxW) {
+  const words = String(text || '').split(/\s+/);
+  const lines = [];
+  let cur = '';
+  for (let i = 0; i < words.length; i++) {
+    const t = cur ? cur + ' ' + words[i] : words[i];
+    if (ctx.measureText(t).width > maxW && cur) { lines.push(cur); cur = words[i]; }
+    else cur = t;
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+function generateFramedQRDataURL(upi, data) {
+  return new Promise(resolve => {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    const W = 1080, H = 1528, M = 28, CW = W - M * 2;
+    canvas.width = W; canvas.height = H;
+
+    // White paper + Navy outer border
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = '#1E1B4B';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(14, 14, W - 28, H - 28);
+
+    // 1. Navy + Gold Header Banner
+    const hdrY = 28, hdrH = 142;
+    ctx.fillStyle = '#1E1B4B';
+    qrRoundRect_(ctx, M, hdrY, CW, hdrH, 16);
+    ctx.fill();
+    ctx.fillStyle = '#F59E0B';
+    ctx.fillRect(M, hdrY + hdrH - 10, CW, 10);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 42px Arial, sans-serif';
+    ctx.fillText('KALA RESIDENCY — UPI PAYMENT QR', W / 2, hdrY + 56);
+
+    ctx.fillStyle = '#FDE047';
+    ctx.font = 'bold 32px Arial, sans-serif';
+    const subM = (data.month || 'Payment').length > 26 ? data.month.substring(0, 26) : (data.month || 'Payment');
+    ctx.fillText(subM + '  •  SCAN & PAY', W / 2, hdrY + 108);
+
+    // 2. Green Flat + Payable Amount Banner
+    const amtY = hdrY + hdrH + 18, amtH = 118;
+    ctx.fillStyle = '#ECFDF5';
+    qrRoundRect_(ctx, M, amtY, CW, amtH, 14); ctx.fill();
+    ctx.strokeStyle = '#10B981'; ctx.lineWidth = 3.5;
+    qrRoundRect_(ctx, M, amtY, CW, amtH, 14); ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#065F46';
+    ctx.font = 'bold 31px Arial, sans-serif';
+    const titleStr = (data.flat + ' — ' + (data.name || '')).substring(0, 26);
+    ctx.fillText(titleStr, M + 24, amtY + 48);
+    ctx.fillStyle = '#047857';
+    ctx.font = 'bold 26px Arial, sans-serif';
+    ctx.fillText('PAYMENT ID: ' + (data.paymentId || '-'), M + 24, amtY + 92);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#065F46';
+    ctx.font = 'bold 22px Arial, sans-serif';
+    ctx.fillText('PAYABLE AMOUNT', M + CW - 24, amtY + 36);
+    ctx.fillStyle = '#047857';
+    ctx.font = 'bold 60px Arial, sans-serif';
+    ctx.fillText('₹' + parseFloat(data.amount || 0).toLocaleString('en-IN'), M + CW - 24, amtY + 98);
+
+    const img = new Image();
+    img.crossOrigin = 'Anonymous';
+    img.onload = function() {
+      // 3. QR Code Frame
+      const qrBoxW = 390, qrBoxH = 390;
+      const qrBoxX = (W - qrBoxW) / 2;
+      const qrBoxY = amtY + amtH + 20;
+
+      ctx.fillStyle = '#F8FAFC';
+      qrRoundRect_(ctx, qrBoxX - 52, qrBoxY - 12, qrBoxW + 104, qrBoxH + 58, 18); ctx.fill();
+      ctx.strokeStyle = '#1E1B4B'; ctx.lineWidth = 3.5;
+      qrRoundRect_(ctx, qrBoxX - 52, qrBoxY - 12, qrBoxW + 104, qrBoxH + 58, 18); ctx.stroke();
+
+      ctx.drawImage(img, qrBoxX, qrBoxY, qrBoxW, qrBoxH);
+
+      ctx.fillStyle = '#1E1B4B';
+      ctx.font = 'bold 23px Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('GPay  •  PhonePe  •  Paytm  •  BHIM UPI', W / 2, qrBoxY + qrBoxH + 28);
+
+      // 4. Payment Slip Details Table
+      const tblY = qrBoxY + qrBoxH + 66;
+      const col1 = 275, col2 = CW - col1;
+      const rows = [
+        ['FLAT / OWNER', (data.flat || '-') + '  —  ' + (data.name || '-')],
+        ['PURPOSE', data.purpose || 'Maintenance'],
+        ['MONTH(S)', data.month || '-'],
+        ['TOTAL AMOUNT', '₹' + parseFloat(data.amount || 0).toLocaleString('en-IN') + ' (One-Time Dynamic QR)'],
+        ['PAYMENT ID', (data.paymentId || '-') + '  |  Status: QR Generated']
+      ];
+
+      const tblHdrH = 56;
+      ctx.fillStyle = '#312E81';
+      ctx.fillRect(M, tblY, CW, tblHdrH);
+      ctx.strokeStyle = '#1E1B4B'; ctx.lineWidth = 2.5;
+      ctx.strokeRect(M, tblY, CW, tblHdrH);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 27px Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('PAYMENT SLIP DETAILS', W / 2, tblY + 38);
+
+      let curY = tblY + tblHdrH;
+      rows.forEach(([k, v], idx) => {
+        ctx.font = 'bold 27px Arial, sans-serif';
+        const lines = qrWrapText_(ctx, v, col2 - 30);
+        const rH = lines.length > 1 ? 104 : 74;
+
+        ctx.fillStyle = idx === 3 ? '#ECFDF5' : (idx % 2 === 0 ? '#FFFFFF' : '#F8FAFC');
+        ctx.fillRect(M, curY, CW, rH);
+        ctx.strokeStyle = '#64748B'; ctx.lineWidth = 2;
+        ctx.strokeRect(M, curY, CW, rH);
+
+        ctx.beginPath(); ctx.moveTo(M + col1, curY); ctx.lineTo(M + col1, curY + rH);
+        ctx.strokeStyle = '#94A3B8'; ctx.lineWidth = 1.8; ctx.stroke();
+
+        const midY = curY + rH / 2 + 10;
+        ctx.fillStyle = '#312E81';
+        ctx.font = 'bold 24px Arial, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(k, M + 16, midY);
+
+        ctx.fillStyle = idx === 3 ? '#047857' : '#0F172A';
+        ctx.font = 'bold 27px Arial, sans-serif';
+        if (lines.length === 1) {
+          ctx.fillText(lines[0], M + col1 + 16, midY);
+        } else {
+          const lg = 35, sy = curY + (rH - lg) / 2 + 9;
+          lines.slice(0, 2).forEach((ln, li) => ctx.fillText(ln, M + col1 + 16, sy + li * lg));
+        }
+        curY += rH;
+      });
+
+      // 5. Special Red Box with Big Bold White Letters
+      const ny = curY + 20;
+      const nh = H - 56 - ny;
+      ctx.fillStyle = '#DC2626';
+      qrRoundRect_(ctx, M, ny, CW, nh, 14); ctx.fill();
+      ctx.strokeStyle = '#7F1D1D'; ctx.lineWidth = 4;
+      qrRoundRect_(ctx, M, ny, CW, nh, 14); ctx.stroke();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 28px Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('IMPORTANT NOTICE  /  महत्वाची सूचना', W / 2, ny + 42);
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(M + 26, ny + 58);
+      ctx.lineTo(M + CW - 26, ny + 58);
+      ctx.stroke();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 29px Arial, sans-serif';
+      ctx.textAlign = 'left';
+      const note1 = '1. पेमेंट झाल्यानंतर रसीद स्क्रीनशॉट WhatsApp ग्रुपवर शेअर करा.';
+      const note2 = '2. हा QR फक्त एकदाच वापरा — पेमेंट Admin कडून Confirm होईल.';
+      const allNoteLines = [...qrWrapText_(ctx, note1, CW - 48), ...qrWrapText_(ctx, note2, CW - 48)];
+      const noteStep = Math.min(44, Math.floor((nh - 82) / Math.max(1, allNoteLines.length)));
+      const bodyTop = ny + 68;
+      const bodyH = nh - 78;
+      const blockH = (allNoteLines.length - 1) * noteStep + 26;
+      const noteStartY = bodyTop + Math.max(22, Math.round((bodyH - blockH) / 2) + 18);
+      allNoteLines.forEach((ln, idx) => ctx.fillText(ln, M + 24, noteStartY + idx * noteStep));
+
+      ctx.fillStyle = '#475569';
+      ctx.font = 'bold 21px Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Kala Residency Online Payment System  •  Valid Single-Use UPI Slip', W / 2, H - 24);
+
+      resolve(canvas.toDataURL('image/jpeg', 0.94));
+    };
+    img.onerror = () => resolve('');
+    img.src = 'https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=' + encodeURIComponent(upi);
+  });
+}
+
+// ==================== FINANCIAL DASHBOARD ====================
+async function loadFinancialData() {
+  const month = document.getElementById('finMonthSelect').value;
+  const year = document.getElementById('finYearSelect').value;
+  document.getElementById('finEntryList').innerHTML = '<div class="loading-text">⏳ Loading data...</div>';
+
+  try {
+    const result = await new Promise((res, rej) => {
+      google.script.run.withSuccessHandler(res).withFailureHandler(rej).getDashboardData(month, year);
+    });
+    renderFinancialDashboard(result);
+  } catch(err) {
+    // Fallback demo data when not in Apps Script context
+    renderFinancialDashboard({ income: [], expenses: [], summary: { totalIncome: 0, totalExpense: 0, balance: 0 } });
+  }
+}
+
+// Raw data store for filter
+let _rawFinData = { income:[], expenses:[] };
+
+function renderFinancialDashboard(data) {
+  _rawFinData = data;
+  applyFinFilter();
+}
+
+function applyFinFilter() {
+  const filter = document.getElementById('finTypeFilter') ? document.getElementById('finTypeFilter').value : 'all';
+  const { income = [], expenses = [], openingBalance = 0 } = _rawFinData;
+
+  // Map fields — backend returns snake_case keys from sheet headers
+  // Receipt URL header → key: "receipt_url" (after toLowerCase + replace spaces)
+  const getReceipt = (e) =>
+    e.receipt_url || e.receiptUrl || e['receipt_url'] || e['receipt url'] || '';
+
+  const mapInc  = income.map(e  => ({...e, type:'income',
+    label:  e.title || e.description || 'Income',
+    catKey: e.month || e.category || e.title || 'Income',
+    receiptFinal: getReceipt(e)
+  }));
+  const mapExp  = expenses.map(e => ({...e, type:'expense',
+    label:  e.description || e.title || 'Expense',
+    catKey: e.category || 'Expense',
+    receiptFinal: getReceipt(e)
+  }));
+
+  let allEntries;
+  if (filter === 'all')          allEntries = [...mapInc,...mapExp];
+  else if (filter === 'income')  allEntries = mapInc;
+  else if (filter === 'expense') allEntries = mapExp;
+  else {
+    const lf = filter.toLowerCase();
+    allEntries = [...mapInc,...mapExp].filter(e =>
+      (e.catKey||'').toLowerCase().includes(lf) ||
+      (e.category||'').toLowerCase().includes(lf) ||
+      (e.label||'').toLowerCase().includes(lf)
+    );
+  }
+  allEntries.sort((a,b) => {
+    const da = a.date ? a.date.split('/').reverse().join('-') : '0';
+    const db = b.date ? b.date.split('/').reverse().join('-') : '0';
+    return db.localeCompare(da);
+  });
+
+  const totalIncome  = allEntries.filter(e=>e.type==='income').reduce((s,e)=>s+e.amount,0);
+  const totalExpense = allEntries.filter(e=>e.type==='expense').reduce((s,e)=>s+e.amount,0);
+  const balance = openingBalance + totalIncome - totalExpense;
+
+  document.getElementById('totalIncome').textContent  = '₹' + totalIncome.toLocaleString('en-IN');
+  document.getElementById('totalExpense').textContent = '₹' + totalExpense.toLocaleString('en-IN');
+  document.getElementById('totalBalance').textContent = '₹' + balance.toLocaleString('en-IN');
+  document.getElementById('totalBalance').style.color = balance < 0 ? '#EF4444' : 'var(--primary)';
+
+  // Chart — grouped by catKey
+  if (finChart) finChart.destroy();
+  const ctx = document.getElementById('finChart').getContext('2d');
+  if (filter === 'income' || filter === 'expense') {
+    // Pie/doughnut for single type
+    const map={};
+    allEntries.forEach(e=>{ map[e.catKey]=(map[e.catKey]||0)+e.amount; });
+    const labels=Object.keys(map), values=Object.values(map);
+    const colors=['#5B4FCF','#10B981','#F59E0B','#EF4444','#06B6D4','#8B5CF6','#EC4899'];
+    finChart = new Chart(ctx,{
+      type:'doughnut',
+      data:{labels,datasets:[{data:values,backgroundColor:colors.slice(0,labels.length),borderWidth:2}]},
+      options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{font:{size:11}}}}}
+    });
+  } else {
+    // Bar — income vs expense summary
+    finChart = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: ['Collection','Expenses','Balance'],
+        datasets: [{
+          data: [totalIncome, totalExpense, balance],
+          backgroundColor: ['#10B981','#EF4444', balance < 0 ? '#EF4444' : '#5B4FCF'],
+          borderRadius: 8, borderSkipped: false
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          y: { beginAtZero:true, grid:{color:'#F1F5F9'}, ticks:{callback:v=>'₹'+v.toLocaleString('en-IN')} },
+          x: { grid:{display:false} }
+        }
+      }
+    });
+  }
+
+  // Entry list
+  const list = document.getElementById('finEntryList');
+  
+  let openingBalHtml = '';
+  if (openingBalance !== 0) {
+    openingBalHtml = `
+    <div class="entry-item" style="border-left: 4px solid var(--primary); background: var(--primary-light);">
+      <div class="entry-top">
+        <div>
+          <div class="entry-desc">📅 Opening Balance (Carry Forward)</div>
+          <div class="entry-date">Balance from previous months</div>
+        </div>
+        <div class="entry-amt" style="color: var(--primary)">₹${openingBalance.toLocaleString('en-IN')}</div>
+      </div>
+    </div>`;
+  }
+
+  if (allEntries.length === 0 && openingBalance === 0) {
+    list.innerHTML = '<div class="no-data">📭 No transactions found</div>';
+    return;
+  }
+  list.innerHTML = openingBalHtml + allEntries.map(e => {
+    const rawUrl = (e.receiptFinal || '').toString();
+    const urlList = rawUrl ? rawUrl.split(/[\s,\n]+/).map(u => u.replace(/'/g, '').trim()).filter(u => /^https?:\/\//i.test(u)) : [];
+    const rcptHtml = urlList.map((u, idx) => {
+      const lbl = urlList.length > 1 ? ('📎 Receipt ' + (idx + 1)) : '📎 View Receipt';
+      return `<a href="${u}" target="_blank" style="font-size:11px;color:var(--primary);font-weight:600;text-decoration:none;display:inline-block;margin-top:3px;margin-right:8px;" onclick="trackReceiptDownload('${(e.label||'Receipt').replace(/'/g,'')}','${u}')">${lbl}</a>`;
+    }).join('');
+    return `
+    <div class="entry-item">
+      <div class="entry-top">
+        <div>
+          <div class="entry-desc">${e.label}</div>
+          <div class="entry-date">
+            ${e.date || ''}
+            &nbsp;<span class="badge ${e.type==='income'?'badge-income':'badge-expense'}">${e.type}</span>
+            &nbsp;<span style="font-size:10px;color:var(--text-muted)">${e.catKey}</span>
+          </div>
+          ${rcptHtml}
+        </div>
+        <div class="entry-amount ${e.type}">
+          ${e.type==='income'?'+':'-'}₹${e.amount.toLocaleString('en-IN')}
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ==================== RECEIPT PREVIEW ====================
+function previewReceipt(url) {
+  if (!url) { showMsg('infoMsg','ℹ No receipt attached to this entry.'); return; }
+  const body = document.getElementById('receiptModalBody');
+  if (url.match(/\.(jpg|jpeg|png|gif|webp)/i)) {
+    body.innerHTML = `<img src="${url}" style="width:100%;border-radius:8px" />`;
+  } else {
+    body.innerHTML = `<iframe src="${url}" style="width:100%;height:400px;border:none;border-radius:8px"></iframe>`;
+  }
+  document.getElementById('receiptModal').classList.add('show');
+}
+function closeReceiptModal() { document.getElementById('receiptModal').classList.remove('show'); }
+
+// ==================== UTILS ====================
+function buildUpiLink(amount, note) {
+  return 'upi://pay?pa='+encodeURIComponent(UPI_PA)+'&pn='+encodeURIComponent(UPI_PN)+'&am='+encodeURIComponent(amount)+'&cu='+encodeURIComponent(UPI_CU)+'&tn='+encodeURIComponent(note);
+}
+function capitalizeWords(str) {
+  return str.split(' ').map(w => w ? w[0].toUpperCase()+w.slice(1).toLowerCase() : '').join(' ');
+}
+function showMsg(id, text) {
+  const el = document.getElementById(id);
+  el.textContent = text; el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 5000);
+}
+function showLoader(show) {
+  document.getElementById('loader').style.display = show ? 'block' : 'none';
+  document.getElementById('generateBtn').disabled = show;
+}
+
+// ==================== FINANCE SECURITY SYSTEM ====================
+let financeAccessGranted = false;
+let finSessionTimer = null;
+let finSessionData  = null; // { name, mobile, flat, code, expireAt, durationMin }
+const ADMIN_WA = '919766893279';
+
+function showFinLockOverlay() {
+  document.getElementById('finLockOverlay').classList.add('show');
+  document.getElementById('finContent').style.display = 'none';
+  // Populate flat dropdown in request form
+  const sel = document.getElementById('finReqFlat');
+  if (sel.options.length <= 1) {
+    Object.keys(OWNERS).forEach(k => {
+      const o = document.createElement('option'); o.value = k; o.textContent = k; sel.appendChild(o);
+    });
+  }
+}
+
+function goToStep1() {
+  setFinStep(1);
+}
+
+function setFinStep(n) {
+  [1,2,3].forEach(i => {
+    document.getElementById('finStep'+i).classList.toggle('active', i===n);
+    const dot = document.getElementById('dot'+i);
+    dot.classList.remove('active','done');
+    if (i < n)  dot.classList.add('done');
+    if (i === n) dot.classList.add('active');
+  });
+}
+
+
+// ==================== FINANCE FLOW PERSISTENCE ====================
+// Mobile browsers often kill/reload a backgrounded tab (e.g. after the
+// user switches to WhatsApp and comes back via the back button). This
+// saves progress so the user doesn't have to restart the request flow.
+const FIN_FLOW_KEY = 'kr_fin_flow_state';
+
+function saveFinFlowState(step, entered) {
+  try {
+    sessionStorage.setItem(FIN_FLOW_KEY, JSON.stringify({
+      step: step,
+      entered: !!entered,
+      data: finSessionData,
+      savedAt: Date.now()
+    }));
+  } catch(e) {}
+}
+
+function clearFinFlowState() {
+  try { sessionStorage.removeItem(FIN_FLOW_KEY); } catch(e) {}
+}
+
+function restoreFinFlowState() {
+  var raw;
+  try { raw = sessionStorage.getItem(FIN_FLOW_KEY); } catch(e) { return; }
+  if (!raw) return;
+
+  var saved;
+  try { saved = JSON.parse(raw); } catch(e) { clearFinFlowState(); return; }
+  if (!saved || !saved.data) { clearFinFlowState(); return; }
+
+  // Step 3: code was already verified — restore access if the code hasn't expired
+  if (saved.step === 3 && saved.data.expireAt) {
+    var remaining = saved.data.expireAt - Date.now();
+    if (remaining <= 0) { clearFinFlowState(); return; }
+
+    finSessionData = saved.data;
+
+    if (saved.entered) {
+      // User had already opened the dashboard — go straight back in
+      financeAccessGranted = true;
+      switchTab('finance');
+      document.getElementById('finLockOverlay').classList.remove('show');
+      document.getElementById('finContent').style.display = 'block';
+      loadFinancialData();
+    } else {
+      // User was on the "code verified, tap to open" screen
+      switchTab('finance');
+      setFinStep(3);
+      var mins = saved.data.durationMin;
+      document.getElementById('finSessionInfo').textContent =
+        `Welcome, ${finSessionData.name}! Access valid for ${mins} minute${mins>1?'s':''}.`;
+    }
+    startFinCountdown(remaining);
+    return;
+  }
+
+  // Step 2: request already sent, waiting for the code — only restore if recent
+  if (saved.step === 2 && (Date.now() - saved.savedAt) < 30 * 60 * 1000) {
+    finSessionData = saved.data;
+    switchTab('finance');
+    setFinStep(2);
+    return;
+  }
+
+  clearFinFlowState();
+}
+
+function submitFinanceRequest() {
+  const name   = document.getElementById('finReqName').value.trim();
+  const mobile = document.getElementById('finReqMobile').value.trim();
+  const flat   = document.getElementById('finReqFlat').value || 'N/A';
+  const errEl  = document.getElementById('finReqErr');
+
+  if (!name) { showEl(errEl,'⚠ Please enter your full name.'); return; }
+  if (!/^[6-9]\d{9}$/.test(mobile)) { showEl(errEl,'⚠ Enter a valid 10-digit mobile number.'); return; }
+  errEl.classList.remove('show');
+
+  // Save request info for later session tracking
+  finSessionData = { name, mobile, flat };
+
+  // Build WhatsApp message
+  const now  = new Date();
+  const ts   = now.toLocaleDateString('en-IN') + ' ' + now.toLocaleTimeString('en-IN');
+  const msg  = `Finance Access Request%0A` +
+               `Name: ${encodeURIComponent(name)}%0A` +
+               `Mobile: ${mobile}%0A` +
+               `Flat No: ${encodeURIComponent(flat)}%0A` +
+               `Request Time: ${encodeURIComponent(ts)}`;
+
+  // Log request to backend (fire-and-forget)
+  try {
+    google.script.run.logFinanceRequest({ name, mobile, flat, requestTime: ts });
+  } catch(e) {}
+
+  // Open WhatsApp
+  window.open('https://wa.me/' + ADMIN_WA + '?text=' + msg, '_blank');
+
+  setFinStep(2);
+  saveFinFlowState(2, false);
+}
+
+async function verifyFinanceCode() {
+  const code  = document.getElementById('finAccessCode').value.trim().toUpperCase();
+  const errEl = document.getElementById('finCodeErr');
+  if (code.length < 4) { showEl(errEl,'⚠ Enter the complete access code.'); return; }
+  if (!finSessionData) { showEl(errEl,'⚠ Please complete Step 1 first.'); goToStep1(); return; }
+
+  try {
+    const res = await gsRun('verifyFinanceCode', {
+      code,
+      name  : finSessionData.name,
+      mobile: finSessionData.mobile,
+      flat  : finSessionData.flat
+    });
+
+    if (res.status === 'success') {
+      errEl.classList.remove('show');
+      finSessionData.code        = code;
+      finSessionData.expireAt    = Date.now() + res.durationMs;
+      finSessionData.durationMin = res.durationMin;
+      finSessionData.approvedAt  = new Date().toLocaleString('en-IN');
+      setFinStep(3);
+      const mins = res.durationMin;
+      document.getElementById('finSessionInfo').textContent =
+        `Welcome, ${finSessionData.name}! Access valid for ${mins} minute${mins>1?'s':''}.`;
+      startFinCountdown(res.durationMs);
+      saveFinFlowState(3, false);
+    } else {
+      showEl(errEl, '❌ ' + (res.message || 'Invalid or expired code. Please try again.'));
+    }
+  } catch(e) {
+    showEl(errEl,'⚠ Verification failed. Please check your connection.');
+  }
+}
+
+function startFinCountdown(durationMs) {
+  const bar      = document.getElementById('finTimerBar');
+  const txt      = document.getElementById('finTimerText');
+  const startTs  = Date.now();
+  const endTs    = startTs + durationMs;
+
+  clearInterval(finSessionTimer);
+  finSessionTimer = setInterval(() => {
+    const remaining = endTs - Date.now();
+    if (remaining <= 0) {
+      clearInterval(finSessionTimer);
+      bar.style.width = '0%';
+      txt.textContent = 'Access Expired!';
+      expireFinanceAccess();
+      return;
+    }
+    const pct = (remaining / durationMs) * 100;
+    bar.style.width = pct + '%';
+    bar.style.background = pct > 50 ? 'linear-gradient(90deg,#10B981,#5B4FCF)'
+                          : pct > 20 ? 'linear-gradient(90deg,#F59E0B,#EF4444)'
+                          : '#EF4444';
+    const secs = Math.ceil(remaining / 1000);
+    const m = Math.floor(secs/60), s = secs%60;
+    txt.textContent = `⏱ ${m}:${s.toString().padStart(2,'0')} remaining`;
+  }, 1000);
+}
+
+function enterFinanceTab() {
+  financeAccessGranted = true;
+  document.getElementById('finLockOverlay').classList.remove('show');
+  document.getElementById('finContent').style.display = 'block';
+  loadFinancialData();
+  saveFinFlowState(3, true);
+
+  // Log session start
+  try {
+    google.script.run.logFinanceSession({
+      ...finSessionData,
+      action: 'start',
+      sessionStart: new Date().toLocaleString('en-IN')
+    });
+  } catch(e) {}
+}
+
+function expireFinanceAccess() {
+  financeAccessGranted = false;
+  clearInterval(finSessionTimer);
+
+  // Log session end
+  if (finSessionData) {
+    const elapsed = finSessionData.expireAt
+      ? Math.round((finSessionData.durationMin * 60 * 1000) / 60000) : 0;
+    try {
+      google.script.run.logFinanceSession({
+        ...finSessionData,
+        action      : 'expire',
+        sessionEnd  : new Date().toLocaleString('en-IN'),
+        durationUsed: finSessionData.durationMin + ' min'
+      });
+    } catch(e) {}
+  }
+
+  // Reset and show lock
+  clearFinFlowState();
+  finSessionData = null;
+  document.getElementById('finContent').style.display = 'none';
+  document.getElementById('finLockOverlay').classList.add('show');
+  // Reset steps
+  document.getElementById('finAccessCode').value = '';
+  document.getElementById('finCodeErr').classList.remove('show');
+  setFinStep(1);
+
+  alert('⏰ Finance access has expired. Please request again.');
+}
+
+// ---- Receipt download tracking ----
+function trackReceiptDownload(receiptName, receiptUrl) {
+  if (!finSessionData) return;
+  try {
+    google.script.run.logReceiptDownload({
+      userName   : finSessionData.name,
+      mobile     : finSessionData.mobile,
+      flat       : finSessionData.flat,
+      receiptName: receiptName,
+      receiptUrl : receiptUrl,
+      downloadAt : new Date().toLocaleString('en-IN')
+    });
+  } catch(e) {}
+}
+
+// Helper: show message element
+function showEl(el, msg) {
+  el.textContent = msg; el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 6000);
+}
+
+// Helper: google.script.run as Promise
+function gsRun(fn, payload) {
+  return new Promise((res, rej) => {
+    google.script.run
+      .withSuccessHandler(res)
+      .withFailureHandler(rej)
+      [fn](payload);
+  });
+}
+
+</script>
+</body>
+</html>
