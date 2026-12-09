@@ -17,7 +17,7 @@
 let financeAccessGranted = false;
 let finSessionTimer = null;
 let finSessionData  = null; // { name, mobile, flat, code, expireAt, durationMin }
-const ADMIN_WA = '919766893279';
+let ADMIN_WA = '919766893279';
 
 function showFinLockOverlay() {
   document.getElementById('finLockOverlay').classList.add('show');
@@ -455,11 +455,21 @@ function gsRun(fn, payload) {
 <body>
 
 <div class="top-header">
-  <div class="header-top">
-    <div class="logo-circle">KR</div>
-    <div class="header-title">
-      <h1>Kala Residency</h1>
-      <p>Society Digital Management System</p>
+  <div class="header-top" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
+    <div style="display:flex;align-items:center;gap:12px;">
+      <div class="logo-circle">KR</div>
+      <div class="header-title">
+        <h1>Kala Residency</h1>
+        <p>Society Digital Management System</p>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;">
+      <button type="button" id="resNotifBtn" onclick="openResNotifModal()" style="position:relative;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.3);color:#fff;padding:7px 11px;border-radius:10px;font-size:12px;font-weight:700;cursor:pointer;">
+        🔔 <span id="resNotifBadge" style="display:none;background:#EF4444;color:#fff;border-radius:10px;padding:1px 6px;font-size:10px;font-weight:800;margin-left:2px;">0</span>
+      </button>
+      <button type="button" id="resProfBtn" onclick="openResProfileModal(false)" style="background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.3);color:#fff;padding:7px 11px;border-radius:10px;font-size:12px;font-weight:700;cursor:pointer;">
+        👤 My Profile
+      </button>
     </div>
   </div>
   <nav class="tab-nav" role="tablist">
@@ -471,6 +481,8 @@ function gsRun(fn, payload) {
 </div>
 
 <div class="main">
+  <!-- Live Unread Maintenance Notification Banner -->
+  <div id="resNotifBanner" style="display:none;background:linear-gradient(135deg,#DC2626,#991B1B);color:#fff;border:2px solid #FDE047;border-radius:14px;padding:14px 16px;margin-bottom:14px;box-shadow:0 8px 24px rgba(220,38,38,.28);"></div>
 
   <!-- ====== TAB 1: PAYMENT ====== -->
   <div class="tab-content active" id="tab-content-payment">
@@ -583,6 +595,7 @@ function gsRun(fn, payload) {
             <div class="detail-row"><span class="detail-label">Purpose</span><span class="detail-value" id="qrPurpose">-</span></div>
             <div class="detail-row"><span class="detail-label">Month(s)</span><span class="detail-value" id="qrMonth">-</span></div>
             <div class="detail-row"><span class="detail-label">Payment ID</span><span class="detail-value" id="qrPaymentId">-</span></div>
+            <div class="detail-row"><span class="detail-label">Pay To UPI</span><span class="detail-value" id="qrUpiDisplay">-</span></div>
           </div>
 
           <div class="notice-box">
@@ -824,13 +837,106 @@ function gsRun(fn, payload) {
   </div>
 </div>
 
+<!-- First-Time Setup / My Profile Modal (Auto-Syncs with Admin Settings) -->
+<div class="modal-overlay" id="resProfileModal" style="z-index:1100;">
+  <div class="modal-box" style="max-width:460px;max-height:92vh;overflow-y:auto;">
+    <div class="modal-header" style="background:linear-gradient(135deg,#1E1B4B,#312E81);color:#fff;">
+      <strong id="resProfModalTitle">👤 Resident Profile Setup</strong>
+      <button class="modal-close" id="resProfCloseBtn" onclick="closeResProfileModal()" style="color:#fff;">✕</button>
+    </div>
+    <div class="modal-body" style="padding:16px;">
+      <p style="font-size:12.5px;color:#475569;margin-bottom:12px;line-height:1.45;">
+        Apna Flat/Shop, Mobile No aur Owner/Tenant detail save karein — Admin Settings chart me record auto-save hoga aur maintenance notifications is mobile par milenge.
+      </p>
+      <div id="resProfErr" class="msg msg-error" style="margin-bottom:10px;"></div>
+      <div class="form-group">
+        <label>Select Flat / Shop *</label>
+        <select id="resProfFlat"><option value="">Select flat/shop...</option></select>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <div class="form-group">
+          <label>Owner Name *</label>
+          <input type="text" id="resProfOwnerName" placeholder="Owner full name"/>
+        </div>
+        <div class="form-group">
+          <label>Owner Mobile *</label>
+          <input type="tel" id="resProfOwnerMobile" placeholder="10-digit mobile" maxlength="10"/>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Occupancy Type (Owner / Tenant) *</label>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <button type="button" id="resOccOwnerBtn" onclick="setResOccupancy('Owner')" style="padding:10px;border:2px solid #4F46E5;background:#EEF2FF;color:#312E81;border-radius:10px;font-weight:800;font-size:13px;cursor:pointer;">🏠 Owner Occupied</button>
+          <button type="button" id="resOccTenantBtn" onclick="setResOccupancy('Tenant')" style="padding:10px;border:2px solid #E2E8F0;background:#F8FAFC;color:#475569;border-radius:10px;font-weight:800;font-size:13px;cursor:pointer;">🔑 Tenant Occupied</button>
+        </div>
+      </div>
+
+      <!-- Tenant-only section: Tenant Name/Mobile + Aadhaar Front/Back JPEG + Add Family Members -->
+      <div id="resProfTenantExtra" style="display:none;background:#FFFBEB;border:1.5px solid #FCD34D;border-radius:12px;padding:12px;margin-bottom:12px;">
+        <div style="font-size:12.5px;font-weight:800;color:#92400E;margin-bottom:8px;">🔑 Tenant Details, Aadhaar (JPEG) & Family Members</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div class="form-group">
+            <label>Tenant Full Name *</label>
+            <input type="text" id="resProfTenantName" placeholder="Tenant name"/>
+          </div>
+          <div class="form-group">
+            <label>Tenant Mobile *</label>
+            <input type="tel" id="resProfTenantMobile" placeholder="10-digit mobile" maxlength="10"/>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
+          <div style="background:#fff;border:1.5px dashed #F59E0B;border-radius:9px;padding:8px;text-align:center;">
+            <div style="font-size:11px;font-weight:700;color:#1E1B4B;margin-bottom:4px;">Aadhaar Front (JPEG)</div>
+            <input type="file" id="resAadhaarFront" accept="image/*" style="font-size:11px;width:100%;" onchange="handleResAadhaarPick('front', this)"/>
+            <img id="resAadhaarFrontPrev" alt="Front" style="display:none;width:100%;max-height:90px;object-fit:contain;margin-top:6px;border-radius:6px;"/>
+            <div id="resAadhaarFrontSaved" style="font-size:10.5px;margin-top:4px;color:#059669;font-weight:700;"></div>
+          </div>
+          <div style="background:#fff;border:1.5px dashed #F59E0B;border-radius:9px;padding:8px;text-align:center;">
+            <div style="font-size:11px;font-weight:700;color:#1E1B4B;margin-bottom:4px;">Aadhaar Back (JPEG)</div>
+            <input type="file" id="resAadhaarBack" accept="image/*" style="font-size:11px;width:100%;" onchange="handleResAadhaarPick('back', this)"/>
+            <img id="resAadhaarBackPrev" alt="Back" style="display:none;width:100%;max-height:90px;object-fit:contain;margin-top:6px;border-radius:6px;"/>
+            <div id="resAadhaarBackSaved" style="font-size:10.5px;margin-top:4px;color:#059669;font-weight:700;"></div>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <span style="font-size:12px;font-weight:700;color:#78350F;">👨‍👩‍👧‍👦 Family Members</span>
+          <button type="button" onclick="addResFamilyRow()" style="background:#1E1B4B;color:#FDE047;border:none;border-radius:7px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer;">+ Add Member</button>
+        </div>
+        <div id="resFamilyWrap"></div>
+      </div>
+
+      <div class="form-group">
+        <label>Email <span style="font-weight:400;color:#64748B;">(optional — maintenance alerts email par bhi milenge)</span></label>
+        <input type="email" id="resProfEmail" placeholder="name@example.com"/>
+      </div>
+      <button type="button" id="resProfSaveBtn" class="btn-primary" onclick="saveResidentProfileUI()" style="width:100%;margin-top:4px;">
+        ✅ Save Profile & Enable Alerts
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Notifications Inbox Modal -->
+<div class="modal-overlay" id="resNotifModal" style="z-index:1090;">
+  <div class="modal-box" style="max-width:440px;max-height:86vh;overflow-y:auto;">
+    <div class="modal-header" style="background:#1E1B4B;color:#FDE047;">
+      <strong>🔔 Maintenance Notifications</strong>
+      <button class="modal-close" onclick="document.getElementById('resNotifModal').classList.remove('show')" style="color:#fff;">✕</button>
+    </div>
+    <div class="modal-body" id="resNotifModalBody" style="padding:14px;">
+      <p style="text-align:center;color:#64748B;font-size:13px;">Loading notifications...</p>
+    </div>
+  </div>
+</div>
+
 <script>
 // ==================== CONFIGURATION ====================
-const UPI_PA = "9766893279@kotak811";
-const UPI_PN = "DEVENDRA KAPOORE";
+let UPI_PA = "9766893279@kotak811";
+let UPI_PN = "DEVENDRA KAPOORE";
 const UPI_CU = "INR";
-const MAINTENANCE_RATE = 500;
-const ADMIN_WHATSAPP_NUMBER = "919766893279"; // 91 + 9766893279
+let MAINTENANCE_RATE = 500;
+let ADMIN_WHATSAPP_NUMBER = "919766893279"; // 91 + 9766893279
+let SOCIETY_NAME = "Kala Residency";
 
 const OWNERS = {
   "Flat 1": "BAGUL", "Flat 2": "GAYDHANI", "Flat 3": "GAIKWAD",
@@ -866,7 +972,32 @@ document.addEventListener('DOMContentLoaded', function() {
   startVisitorHeartbeat();
   // Restore finance access flow if the tab was reloaded mid-flow (e.g. WhatsApp back button)
   restoreFinFlowState();
+  // Load dynamic UPI ID, rate & profile settings configured in Admin Panel
+  loadPublicAppSettings();
+  // First-time download auto-registration + Maintenance Notification listener
+  initResidentProfileAndAlerts();
 });
+
+function loadPublicAppSettings() {
+  try {
+    google.script.run
+      .withSuccessHandler(function(s) {
+        if (!s || s.status !== 'success') return;
+        if (s.upiId) UPI_PA = s.upiId;
+        if (s.upiPayeeName) UPI_PN = s.upiPayeeName;
+        if (s.maintenanceRate && parseFloat(s.maintenanceRate) > 0) {
+          MAINTENANCE_RATE = parseFloat(s.maintenanceRate);
+          if (typeof calculateAmount === 'function') calculateAmount();
+        }
+        if (s.adminWhatsapp) {
+          ADMIN_WHATSAPP_NUMBER = s.adminWhatsapp;
+          ADMIN_WA = s.adminWhatsapp;
+        }
+        if (s.societyName) SOCIETY_NAME = s.societyName;
+      })
+      .getPublicAppSettings();
+  } catch(e) {}
+}
 
 // ==================== VISITOR HEARTBEAT ====================
 function startVisitorHeartbeat() {
@@ -1192,6 +1323,8 @@ async function handleFormSubmit(e) {
   document.getElementById('qrPurpose').textContent = purposeForQr;
   document.getElementById('qrMonth').textContent = displayMonth;
   document.getElementById('qrPaymentId').textContent = currentPaymentId;
+  var upiDisp = document.getElementById('qrUpiDisplay');
+  if (upiDisp) upiDisp.textContent = UPI_PN + ' (' + UPI_PA + ')';
 
   const note = flat + ' - ' + name + ' - ' + displayMonth + ' - ' + purposeForQr + ' - ' + currentPaymentId;
   const upiLink = buildUpiLink(amount, note);
@@ -1389,9 +1522,9 @@ function generateFramedQRDataURL(upi, data) {
       ctx.drawImage(img, qrBoxX, qrBoxY, qrBoxW, qrBoxH);
 
       ctx.fillStyle = '#1E1B4B';
-      ctx.font = 'bold 23px Arial, sans-serif';
+      ctx.font = 'bold 21px Arial, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('GPay  •  PhonePe  •  Paytm  •  BHIM UPI', W / 2, qrBoxY + qrBoxH + 28);
+      ctx.fillText('UPI: ' + UPI_PA + '  •  GPay / PhonePe / Paytm', W / 2, qrBoxY + qrBoxH + 28);
 
       // 4. Payment Slip Details Table
       const tblY = qrBoxY + qrBoxH + 66;
@@ -1681,7 +1814,7 @@ function showLoader(show) {
 let financeAccessGranted = false;
 let finSessionTimer = null;
 let finSessionData  = null; // { name, mobile, flat, code, expireAt, durationMin }
-const ADMIN_WA = '919766893279';
+let ADMIN_WA = '919766893279';
 
 function showFinLockOverlay() {
   document.getElementById('finLockOverlay').classList.add('show');
@@ -1949,6 +2082,364 @@ function gsRun(fn, payload) {
       .withFailureHandler(rej)
       [fn](payload);
   });
+}
+
+// ==================== FIRST-TIME PROFILE AUTO-SYNC & ALERTS ====================
+const RES_PROF_KEY = 'kr_resident_profile_v1';
+let resOccupancyState = 'Owner';
+let resAadhaarFiles = { front: null, back: null };
+let resSeenNotifIds = {};
+let resNotifCache = [];
+
+function detectAppSource_() {
+  try {
+    if (window.KalaBridge || /KalaResidencyAPK|wv|android.*version\/[\d.]+/i.test(navigator.userAgent)) return 'Resident APK';
+    if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true) return 'Resident PWA';
+  } catch(e) {}
+  return 'Resident Web';
+}
+
+function getSavedResidentProfile_() {
+  try {
+    const raw = localStorage.getItem(RES_PROF_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch(e) { return null; }
+}
+
+function compressResImgToJpeg_(file, prefix) {
+  return new Promise((resolve, reject) => {
+    if (!file) { resolve(null); return; }
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const img = new Image();
+      img.onload = () => {
+        const maxW = 1200;
+        let w = img.width, h = img.height;
+        if (w > maxW) { h = Math.round(h * maxW / w); w = maxW; }
+        const cv = document.createElement('canvas');
+        cv.width = w; cv.height = h;
+        const ctx = cv.getContext('2d');
+        ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        const dataUrl = cv.toDataURL('image/jpeg', 0.82);
+        resolve({ base64: dataUrl.split(',')[1], mimeType: 'image/jpeg', fileName: prefix + '_' + Date.now() + '.jpg', dataUrl });
+      };
+      img.onerror = () => reject(new Error('Invalid image'));
+      img.src = ev.target.result;
+    };
+    reader.onerror = () => reject(new Error('File read error'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function populateResProfFlatDropdown_() {
+  const sel = document.getElementById('resProfFlat');
+  if (!sel || sel.options.length > 1) return;
+  Object.keys(OWNERS).forEach(k => {
+    const o = document.createElement('option');
+    o.value = k; o.textContent = k;
+    sel.appendChild(o);
+  });
+}
+
+function setResOccupancy(type) {
+  resOccupancyState = (type === 'Tenant') ? 'Tenant' : 'Owner';
+  const isT = resOccupancyState === 'Tenant';
+  document.getElementById('resProfTenantExtra').style.display = isT ? 'block' : 'none';
+  const bO = document.getElementById('resOccOwnerBtn');
+  const bT = document.getElementById('resOccTenantBtn');
+  bO.style.borderColor = !isT ? '#4F46E5' : '#E2E8F0';
+  bO.style.background  = !isT ? '#EEF2FF' : '#F8FAFC';
+  bO.style.color       = !isT ? '#312E81' : '#475569';
+  bT.style.borderColor = isT ? '#D97706' : '#E2E8F0';
+  bT.style.background  = isT ? '#FEF3C7' : '#F8FAFC';
+  bT.style.color       = isT ? '#92400E' : '#475569';
+}
+
+async function handleResAadhaarPick(side, input) {
+  const file = input && input.files && input.files[0];
+  if (!file) return;
+  try {
+    const flat = (document.getElementById('resProfFlat').value || 'Resident').replace(/\s+/g, '_');
+    const obj = await compressResImgToJpeg_(file, flat + '_Aadhaar_' + side);
+    resAadhaarFiles[side] = obj;
+    const prev = document.getElementById(side === 'front' ? 'resAadhaarFrontPrev' : 'resAadhaarBackPrev');
+    if (prev && obj) { prev.src = obj.dataUrl; prev.style.display = 'block'; }
+  } catch(e) { alert('Image error: ' + e.message); }
+}
+
+function addResFamilyRow(member) {
+  const wrap = document.getElementById('resFamilyWrap');
+  if (!wrap) return;
+  member = member || {};
+  const row = document.createElement('div');
+  row.className = 'res-fam-row';
+  row.style.cssText = 'display:grid;grid-template-columns:1.2fr 1fr 1fr auto;gap:5px;margin-bottom:6px;align-items:center;';
+  row.innerHTML =
+    '<input type="text" class="rf-name" placeholder="Name" value="' + (member.name || '').replace(/"/g, '&quot;') + '" style="padding:7px;font-size:12px;border:1px solid #CBD5E1;border-radius:7px;"/>' +
+    '<select class="rf-rel" style="padding:7px;font-size:12px;border:1px solid #CBD5E1;border-radius:7px;">' +
+      ['Spouse','Son','Daughter','Father','Mother','Brother','Sister','Other'].map(r => `<option value="${r}"${member.relation === r ? ' selected' : ''}>${r}</option>`).join('') +
+    '</select>' +
+    '<input type="text" class="rf-info" placeholder="Age/Mob" value="' + (member.ageMobile || '').replace(/"/g, '&quot;') + '" style="padding:7px;font-size:12px;border:1px solid #CBD5E1;border-radius:7px;"/>' +
+    '<button type="button" onclick="this.parentElement.remove()" style="background:#FEE2E2;color:#B91C1C;border:none;border-radius:7px;padding:7px 9px;font-weight:700;cursor:pointer;">✕</button>';
+  wrap.appendChild(row);
+}
+
+function getResFamilyList_() {
+  const rows = document.querySelectorAll('#resFamilyWrap .res-fam-row');
+  const out = [];
+  rows.forEach(r => {
+    const nm = (r.querySelector('.rf-name').value || '').trim();
+    const rel = (r.querySelector('.rf-rel').value || 'Other').trim();
+    const info = (r.querySelector('.rf-info').value || '').trim();
+    if (nm) out.push({ name: nm, relation: rel, ageMobile: info });
+  });
+  return out;
+}
+
+function openResProfileModal(isFirstRun) {
+  populateResProfFlatDropdown_();
+  resAadhaarFiles = { front: null, back: null };
+  const errEl = document.getElementById('resProfErr');
+  if (errEl) errEl.classList.remove('show');
+  document.getElementById('resProfModalTitle').textContent = isFirstRun ? '👋 First-Time Setup — Register Profile' : '👤 My Resident Profile';
+  document.getElementById('resProfCloseBtn').style.display = isFirstRun ? 'none' : 'inline-block';
+
+  const saved = getSavedResidentProfile_();
+  const fWrap = document.getElementById('resFamilyWrap');
+  if (fWrap) fWrap.innerHTML = '';
+  if (saved) {
+    document.getElementById('resProfFlat').value = saved.flat || '';
+    document.getElementById('resProfOwnerName').value = saved.ownerName || (saved.occupancyType !== 'Tenant' ? (saved.name || '') : '');
+    document.getElementById('resProfOwnerMobile').value = saved.ownerMobile || (saved.occupancyType !== 'Tenant' ? (saved.mobile || '') : '');
+    document.getElementById('resProfTenantName').value = saved.tenantName || (saved.occupancyType === 'Tenant' ? (saved.name || '') : '');
+    document.getElementById('resProfTenantMobile').value = saved.tenantMobile || (saved.occupancyType === 'Tenant' ? (saved.mobile || '') : '');
+    document.getElementById('resProfEmail').value = saved.email || '';
+    setResOccupancy(saved.occupancyType || 'Owner');
+    (saved.familyMembers || []).forEach(m => addResFamilyRow(m));
+    document.getElementById('resAadhaarFrontSaved').textContent = saved.aadhaarFrontUrl ? '✅ Aadhaar Front Uploaded' : '';
+    document.getElementById('resAadhaarBackSaved').textContent  = saved.aadhaarBackUrl  ? '✅ Aadhaar Back Uploaded' : '';
+  } else {
+    document.getElementById('resProfFlat').value = '';
+    document.getElementById('resProfOwnerName').value = '';
+    document.getElementById('resProfOwnerMobile').value = '';
+    document.getElementById('resProfTenantName').value = '';
+    document.getElementById('resProfTenantMobile').value = '';
+    document.getElementById('resProfEmail').value = '';
+    setResOccupancy('Owner');
+  }
+  document.getElementById('resProfileModal').classList.add('show');
+}
+
+function closeResProfileModal() {
+  document.getElementById('resProfileModal').classList.remove('show');
+}
+
+async function saveResidentProfileUI() {
+  const flat = document.getElementById('resProfFlat').value;
+  const ownerName = document.getElementById('resProfOwnerName').value.trim();
+  const ownerMobile = document.getElementById('resProfOwnerMobile').value.replace(/\D/g, '').slice(-10);
+  const tenantName = document.getElementById('resProfTenantName').value.trim();
+  const tenantMobile = document.getElementById('resProfTenantMobile').value.replace(/\D/g, '').slice(-10);
+  const email = document.getElementById('resProfEmail').value.trim();
+  const isTenant = resOccupancyState === 'Tenant';
+  const errEl = document.getElementById('resProfErr');
+  if (errEl) errEl.classList.remove('show');
+
+  if (!flat) { showEl(errEl, '⚠ Kripya Flat / Shop select karein.'); return; }
+  if (!ownerName) { showEl(errEl, '⚠ Kripya Owner Name enter karein.'); return; }
+  if (!isTenant && !/^[6-9]\d{9}$/.test(ownerMobile)) { showEl(errEl, '⚠ Valid 10-digit Owner Mobile No enter karein.'); return; }
+  if (isTenant && !tenantName) { showEl(errEl, '⚠ Kripya Tenant Full Name enter karein.'); return; }
+  if (isTenant && !/^[6-9]\d{9}$/.test(tenantMobile)) { showEl(errEl, '⚠ Valid 10-digit Tenant Mobile No enter karein.'); return; }
+
+  const existing = getSavedResidentProfile_() || {};
+  const payload = {
+    flat,
+    ownerName,
+    ownerMobile,
+    tenantName: isTenant ? tenantName : '',
+    tenantMobile: isTenant ? tenantMobile : '',
+    name: isTenant ? tenantName : ownerName,
+    mobile: isTenant ? tenantMobile : ownerMobile,
+    occupancyType: resOccupancyState,
+    tenantPresent: isTenant,
+    email,
+    familyMembers: isTenant ? getResFamilyList_() : [],
+    aadhaarFrontUrl: existing.aadhaarFrontUrl || '',
+    aadhaarBackUrl: existing.aadhaarBackUrl || '',
+    aadhaarFrontFile: isTenant && resAadhaarFiles.front ? { base64: resAadhaarFiles.front.base64, mimeType: 'image/jpeg', fileName: resAadhaarFiles.front.fileName } : null,
+    aadhaarBackFile:  isTenant && resAadhaarFiles.back  ? { base64: resAadhaarFiles.back.base64,  mimeType: 'image/jpeg', fileName: resAadhaarFiles.back.fileName }  : null,
+    appSource: detectAppSource_()
+  };
+
+  const btn = document.getElementById('resProfSaveBtn');
+  const orig = btn.textContent;
+  btn.disabled = true; btn.textContent = '⏳ Saving & Syncing...';
+  try {
+    const res = await gsRun('registerResidentAppProfile', payload);
+    btn.disabled = false; btn.textContent = orig;
+    if (res && res.status === 'success' && res.profile) {
+      localStorage.setItem(RES_PROF_KEY, JSON.stringify(res.profile));
+      applyResidentProfileToUI_(res.profile);
+      closeResProfileModal();
+      showMsg('successMsg', '✅ Profile saved & synced with Admin Panel!');
+      if ('Notification' in window && Notification.permission === 'default') {
+        try { Notification.requestPermission(); } catch(ne) {}
+      }
+      checkResidentNotifications();
+    } else {
+      showEl(errEl, '❌ ' + ((res && res.message) || 'Save failed'));
+    }
+  } catch(e) {
+    btn.disabled = false; btn.textContent = orig;
+    showEl(errEl, '❌ Error: ' + (e && e.message ? e.message : e));
+  }
+}
+
+function applyResidentProfileToUI_(p) {
+  if (!p) return;
+  try {
+    if (window.KalaBridge && typeof window.KalaBridge.saveResidentProfile === 'function') {
+      window.KalaBridge.saveResidentProfile(p.flat || '', p.mobile || '', p.name || '');
+    }
+  } catch(be) {}
+  const profBtn = document.getElementById('resProfBtn');
+  if (profBtn && p.flat) profBtn.textContent = '👤 ' + p.flat;
+  const flatSel = document.getElementById('flat');
+  const nameInp = document.getElementById('name');
+  if (flatSel && p.flat && !flatSel.value) {
+    flatSel.value = p.flat;
+    flatSel.dispatchEvent(new Event('change'));
+  }
+  if (nameInp && p.name && !nameInp.value) {
+    nameInp.value = p.name;
+  }
+}
+
+function initResidentProfileAndAlerts() {
+  const saved = getSavedResidentProfile_();
+  if (!saved || !saved.flat || !saved.mobile) {
+    setTimeout(() => openResProfileModal(true), 450);
+  } else {
+    applyResidentProfileToUI_(saved);
+    checkResidentNotifications();
+  }
+  setInterval(checkResidentNotifications, 45000);
+}
+
+function checkResidentNotifications() {
+  const saved = getSavedResidentProfile_();
+  if (!saved || (!saved.flat && !saved.mobile)) return;
+  try {
+    google.script.run
+      .withSuccessHandler(function(res) {
+        if (!res || res.status !== 'success') return;
+        resNotifCache = res.notifications || [];
+        renderResidentNotifications_(resNotifCache, res.unreadCount || 0);
+      })
+      .getResidentNotifications(saved.flat || '', saved.mobile || '');
+  } catch(e) {}
+}
+
+function triggerNativeAppNotification_(n) {
+  try {
+    if (window.KalaBridge && typeof window.KalaBridge.showNotification === 'function') {
+      window.KalaBridge.showNotification(n.title || 'Kala Residency', n.message || '', n.id || '');
+      return;
+    }
+  } catch(be) {}
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  try {
+    if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
+      navigator.serviceWorker.getRegistration().then(reg => {
+        if (reg && reg.showNotification) {
+          reg.showNotification(n.title, { body: n.message, tag: n.id, renotify: true });
+        } else {
+          new Notification(n.title, { body: n.message, tag: n.id });
+        }
+      });
+    } else {
+      new Notification(n.title, { body: n.message, tag: n.id });
+    }
+  } catch(e) {}
+}
+
+function renderResidentNotifications_(list, unreadCount) {
+  const badge = document.getElementById('resNotifBadge');
+  if (badge) {
+    badge.textContent = unreadCount;
+    badge.style.display = unreadCount > 0 ? 'inline-block' : 'none';
+  }
+  const unread = (list || []).filter(n => n.status !== 'read');
+  unread.forEach(n => {
+    if (!resSeenNotifIds[n.id]) {
+      resSeenNotifIds[n.id] = true;
+      triggerNativeAppNotification_(n);
+    }
+  });
+
+  const banner = document.getElementById('resNotifBanner');
+  if (!banner) return;
+  if (!unread.length) {
+    banner.style.display = 'none';
+    banner.innerHTML = '';
+    return;
+  }
+  const latest = unread[0];
+  banner.style.display = 'block';
+  banner.innerHTML =
+    `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
+      <div>
+        <div style="font-size:14px;font-weight:800;color:#FDE047;">🔔 ${latest.title}</div>
+        <div style="font-size:12.5px;margin-top:4px;line-height:1.45;">${latest.message}</div>
+        <div style="font-size:11px;opacity:.85;margin-top:4px;">${latest.createdAt}${unread.length > 1 ? '  •  +' + (unread.length - 1) + ' more alerts' : ''}</div>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+      <button type="button" onclick="payFromNotification('${latest.id}','${latest.flat}')" style="background:#FDE047;color:#1E1B4B;border:none;border-radius:8px;padding:7px 14px;font-size:12px;font-weight:800;cursor:pointer;">💳 Pay Now</button>
+      <button type="button" onclick="markResNotifRead('${latest.id}','${latest.flat}')" style="background:rgba(255,255,255,.2);color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:8px;padding:7px 12px;font-size:12px;font-weight:700;cursor:pointer;">✓ Mark Read</button>
+    </div>`;
+}
+
+function payFromNotification(notifId, flat) {
+  markResNotifRead(notifId, flat);
+  const modal = document.getElementById('resNotifModal');
+  if (modal) modal.classList.remove('show');
+  switchTab('payment');
+  const flatSel = document.getElementById('flat');
+  if (flatSel && flat) {
+    flatSel.value = flat;
+    flatSel.dispatchEvent(new Event('change'));
+  }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function markResNotifRead(notifId, flat) {
+  try {
+    google.script.run.withSuccessHandler(() => checkResidentNotifications()).markNotificationRead(notifId, flat);
+  } catch(e) {}
+}
+
+function openResNotifModal() {
+  const body = document.getElementById('resNotifModalBody');
+  const saved = getSavedResidentProfile_();
+  if (!saved || !saved.flat) {
+    body.innerHTML = '<p style="text-align:center;font-size:13px;color:#475569;padding:14px;">Pehle <b>My Profile</b> set karein taaki aapke flat ke notifications dikh sakein.</p>';
+  } else if (!resNotifCache.length) {
+    body.innerHTML = '<p style="text-align:center;font-size:13px;color:#64748B;padding:16px;">✅ Abhi koi naya notification nahi hai (' + saved.flat + ').</p>';
+  } else {
+    body.innerHTML = resNotifCache.map(n => `
+      <div style="background:${n.status==='read'?'#F8FAFC':'#FEF2F2'};border:1.5px solid ${n.status==='read'?'#E2E8F0':'#FCA5A5'};border-radius:10px;padding:11px;margin-bottom:8px;">
+        <div style="display:flex;justify-content:space-between;gap:6px;font-size:13px;font-weight:800;color:#1E1B4B;">
+          <span>${n.title}</span>
+          <span style="font-size:10px;padding:2px 7px;border-radius:10px;background:${n.status==='read'?'#E2E8F0':'#DC2626'};color:${n.status==='read'?'#475569':'#fff'};">${n.status==='read'?'Read':'NEW'}</span>
+        </div>
+        <div style="font-size:12px;color:#334155;margin-top:4px;line-height:1.45;">${n.message}</div>
+        <div style="font-size:10.5px;color:#64748B;margin-top:5px;">${n.createdAt}</div>
+      </div>
+    `).join('');
+  }
+  document.getElementById('resNotifModal').classList.add('show');
 }
 
 </script>

@@ -31,6 +31,60 @@
     height: 100%;
     display: block;
   }
+  #appBanner {
+    display: none;
+    position: fixed;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 9999;
+    background: #1E1B4B;
+    color: #fff;
+    border: 2px solid #F59E0B;
+    border-radius: 14px;
+    padding: 8px 12px;
+    box-shadow: 0 10px 28px rgba(0,0,0,.38);
+    align-items: center;
+    gap: 10px;
+    font-family: system-ui, sans-serif;
+    max-width: 94vw;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .banner-apk-btn {
+    background: linear-gradient(135deg, #F59E0B, #D97706);
+    color: #1E1B4B;
+    border: none;
+    border-radius: 8px;
+    padding: 7px 14px;
+    font-size: 13px;
+    font-weight: 800;
+    text-decoration: none;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .banner-pwa-btn {
+    background: #10B981;
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 7px 14px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .banner-close {
+    background: rgba(255,255,255,.15);
+    color: #fff;
+    border: none;
+    border-radius: 50%;
+    width: 24px;
+    height: 24px;
+    font-size: 13px;
+    cursor: pointer;
+    line-height: 1;
+  }
   #loader {
     position: fixed; inset: 0;
     background: #5B4FCF;
@@ -65,12 +119,92 @@
     allow="clipboard-write"
   ></iframe>
 
+  <!-- Auto APK Push-to-Download / PWA Install Fallback Bar -->
+  <div id="appBanner">
+    <span id="appBannerText" style="font-size:12.5px;font-weight:600;color:#FDE047;">📱 Kala Residency Admin App</span>
+    <a id="adminApkBtn" href="./Kala_Residency_Admin.apk" download="Kala_Residency_Admin.apk" class="banner-apk-btn" style="display:none;">📥 Download APK</a>
+    <button id="adminPwaBtn" class="banner-pwa-btn" style="display:none;">📲 Install PWA App</button>
+    <button class="banner-close" onclick="document.getElementById('appBanner').style.display='none'" title="Close">✕</button>
+  </div>
+
   <script>
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('sw.js').catch(function(err) {
         console.error('SW registration failed:', err);
       });
     }
+
+    (function() {
+      var isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+      if (isStandalone) return;
+
+      var banner = document.getElementById('appBanner');
+      var apkBtn = document.getElementById('adminApkBtn');
+      var pwaBtn = document.getElementById('adminPwaBtn');
+      var txt = document.getElementById('appBannerText');
+      var deferredPrompt = null;
+      var apkFound = false;
+
+      // Upload any of these Admin APK filenames in the same GitHub folder
+      var ADMIN_APK_CANDIDATES = [
+        './Kala_Residency_Admin.apk',
+        './KalaResidencyAdmin.apk',
+        './admin.apk',
+        './app-release.apk'
+      ];
+
+      async function checkAdminApk() {
+        for (var i = 0; i < ADMIN_APK_CANDIDATES.length; i++) {
+          var url = ADMIN_APK_CANDIDATES[i];
+          try {
+            var res = await fetch(url, { method: 'HEAD', cache: 'no-store' });
+            var ctype = (res.headers.get('content-type') || '').toLowerCase();
+            if (res.ok && ctype.indexOf('text/html') === -1) {
+              apkFound = true;
+              var fname = url.replace('./', '');
+              apkBtn.href = url;
+              apkBtn.setAttribute('download', fname);
+              apkBtn.style.display = 'inline-block';
+              txt.textContent = '📱 Admin Android APK Ready:';
+              banner.style.display = 'flex';
+              return;
+            }
+          } catch (e) {}
+        }
+        // APK not uploaded -> Fall back to PWA App option
+        apkBtn.style.display = 'none';
+        pwaBtn.style.display = 'inline-block';
+        txt.textContent = '📲 Install Admin App (PWA):';
+        banner.style.display = 'flex';
+      }
+
+      checkAdminApk();
+
+      window.addEventListener('beforeinstallprompt', function(e) {
+        e.preventDefault();
+        deferredPrompt = e;
+        if (!apkFound) {
+          pwaBtn.style.display = 'inline-block';
+          banner.style.display = 'flex';
+        }
+      });
+
+      pwaBtn.addEventListener('click', function() {
+        if (deferredPrompt) {
+          deferredPrompt.prompt();
+          deferredPrompt.userChoice.then(function() {
+            deferredPrompt = null;
+            banner.style.display = 'none';
+          });
+        } else {
+          alert('Browser ke ⋮ (3 dots) menu me jakar "Install app" ya "Add to Home screen" par click karein.');
+        }
+      });
+
+      window.addEventListener('appinstalled', function() {
+        banner.style.display = 'none';
+      });
+    })();
   </script>
 </body>
 </html>

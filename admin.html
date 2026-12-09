@@ -195,7 +195,21 @@
     .qr-queue-item{background:#fff;border:1.5px solid #FCD34D;border-radius:11px;padding:12px;margin-top:10px;}
     .btn-confirm-qr{background:#059669;color:#fff;border:none;padding:7px 12px;border-radius:8px;font-size:12px;font-weight:800;cursor:pointer;}
     .btn-cancel-qr{background:#FEE2E2;color:#B91C1C;border:1px solid #FCA5A5;padding:7px 10px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;}
+    .btn-confirm-qr:disabled,.btn-cancel-qr:disabled{opacity:.45;cursor:not-allowed;}
+    .bulk-chk{width:18px!important;height:18px!important;min-width:18px!important;padding:0!important;margin:0!important;-webkit-appearance:checkbox!important;appearance:checkbox!important;accent-color:#4F46E5;cursor:pointer;vertical-align:middle;flex-shrink:0;}
+    .maint-bulk-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:#F1F5F9;border:1.5px solid #CBD5E1;border-radius:10px;padding:10px 12px;margin-bottom:12px;}
+    .qr-bulk-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:#FEF3C7;border:1.5px solid #F59E0B;border-radius:10px;padding:10px;margin-top:10px;}
     .btn-wa-rem{background:#25D366;color:#fff;border:none;padding:5px 9px;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;text-decoration:none;display:inline-block;}
+    .btn-notif-rem{background:#4F46E5;color:#fff;border:none;padding:5px 9px;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;display:inline-block;}
+    .occ-pills{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:13px;}
+    .occ-pill{padding:10px;border:2px solid var(--border);border-radius:10px;background:#F8FAFC;font-size:13px;font-weight:700;color:#475569;cursor:pointer;text-align:center;transition:all .15s;}
+    .occ-pill.active{background:#EEF2FF;border-color:#4F46E5;color:#312E81;}
+    .fam-member-row{display:grid;grid-template-columns:1.2fr 1fr 1fr auto;gap:6px;margin-bottom:8px;align-items:center;}
+    @media(max-width:520px){.fam-member-row{grid-template-columns:1fr 1fr;}}
+    .aadhaar-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;}
+    @media(max-width:520px){.aadhaar-grid{grid-template-columns:1fr;}}
+    .aadhaar-box{background:#fff;border:1.5px dashed #F59E0B;border-radius:10px;padding:10px;text-align:center;}
+    .aadhaar-prev{width:100%;max-height:110px;object-fit:contain;border-radius:6px;margin-top:6px;display:none;border:1px solid #CBD5E1;}
     .btn-rcpt{background:#1E1B4B;color:#FDE047;border:none;padding:5px 9px;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;}
     #maintSlicer{position:fixed;bottom:80px;right:16px;z-index:9999;display:none;flex-direction:column;align-items:flex-end;gap:6px;}
     .slicer-toggle{background:var(--primary);color:#fff;border-radius:20px;padding:7px 16px;font-size:12px;font-weight:700;cursor:pointer;box-shadow:0 4px 16px rgba(91,79,207,.4);border:none;}
@@ -687,6 +701,62 @@
     <!-- ===== SETTINGS ===== -->
     <div class="tab-pane" id="pane-settings">
       <div class="card">
+        <div class="card-title">👤 Admin Profile Setting</div>
+        <div id="admProfMsg" class="msg msg-success"></div>
+        <div id="admProfErr" class="msg msg-error"></div>
+        <div class="form-row">
+          <div class="fg"><label>Admin Login Username</label><input type="text" id="profAdminUser" placeholder="admin"/></div>
+          <div class="fg"><label>Admin Full Name</label><input type="text" id="profAdminName" placeholder="Devendra Kapoore"/></div>
+        </div>
+        <div class="form-row">
+          <div class="fg"><label>Designation / Role</label><input type="text" id="profAdminDesig" placeholder="Secretary / Admin"/></div>
+          <div class="fg"><label>Admin Mobile No</label><input type="tel" id="profAdminMobile" placeholder="10-digit mobile"/></div>
+        </div>
+        <div class="form-row">
+          <div class="fg"><label>Society Name</label><input type="text" id="profSocietyName" placeholder="Kala Residency"/></div>
+          <div class="fg"><label>Password Reset Recovery Email</label><input type="email" id="profRecoveryEmail" placeholder="dkapoore@gmail.com"/></div>
+        </div>
+        <div class="spin-wrap" id="admProfSpin"><div class="spinner"></div><p style="font-size:12px;color:var(--muted)">Saving profile...</p></div>
+        <button class="btn btn-primary" onclick="saveAdminProfileSettingsUI()">💾 Save Admin Profile</button>
+      </div>
+
+      <div class="card">
+        <div class="card-title">💳 UPI QR Setting <span style="font-weight:400;font-size:12px;color:var(--muted)">(Resident Payment QR me use hoga)</span></div>
+        <div id="upiSetMsg" class="msg msg-success"></div>
+        <div id="upiSetErr" class="msg msg-error"></div>
+        <div class="form-row">
+          <div class="fg">
+            <label>Official UPI ID (pa)</label>
+            <input type="text" id="upiSettingId" placeholder="e.g. 9766893279@kotak811" oninput="updateUpiSettingsPreview()"/>
+          </div>
+          <div class="fg">
+            <label>UPI Payee / Account Name (pn)</label>
+            <input type="text" id="upiSettingName" placeholder="e.g. DEVENDRA KAPOORE" oninput="updateUpiSettingsPreview()"/>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="fg">
+            <label>Monthly Maintenance Rate (₹)</label>
+            <input type="number" id="upiSettingRate" min="1" step="1" placeholder="500" oninput="updateUpiSettingsPreview()"/>
+          </div>
+          <div class="fg">
+            <label>Helpdesk WhatsApp (with 91)</label>
+            <input type="tel" id="upiSettingWa" placeholder="919766893279"/>
+          </div>
+        </div>
+        <div style="background:#F8FAFC;border:1.5px solid #CBD5E1;border-radius:12px;padding:12px;margin-bottom:14px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+          <img id="upiPreviewImg" src="" alt="Live UPI QR" style="width:110px;height:110px;border-radius:10px;border:2px solid #1E1B4B;background:#fff;object-fit:contain;"/>
+          <div style="flex:1;min-width:180px;">
+            <div style="font-size:13px;font-weight:800;color:#1E1B4B;">📱 Live UPI QR Preview</div>
+            <div id="upiPreviewMeta" style="font-size:12px;color:#475569;margin-top:4px;line-height:1.5;">—</div>
+            <div style="font-size:11px;color:#059669;margin-top:4px;font-weight:600;">Save karte hi Resident Payment Form me naya UPI ID live ho jayega.</div>
+          </div>
+        </div>
+        <div class="spin-wrap" id="upiSetSpin"><div class="spinner"></div><p style="font-size:12px;color:var(--muted)">Saving UPI settings...</p></div>
+        <button class="btn btn-primary" onclick="saveUpiSettingsUI()">💾 Save UPI QR Setting</button>
+      </div>
+
+      <div class="card">
         <div class="card-title">🔑 Change Password</div>
         <div id="setMsg" class="msg msg-success"></div>
         <div id="setErr" class="msg msg-error"></div>
@@ -716,38 +786,69 @@
       <div class="card">
         <div class="card-title">ℹ️ System Info</div>
         <div style="font-size:13px;color:var(--muted);line-height:2">
-          <div>🏢 <b>System:</b> Kala Residency Society Management V2</div>
+          <div>🏢 <b>System:</b> <span id="sysInfoSociety">Kala Residency</span> Society Management V2</div>
           <div>📁 <b>Drive Folder:</b> Kala_UPI</div>
-          <div>📧 <b>Recovery Email:</b> dkapoore@gmail.com</div>
-          <div>💰 <b>Maintenance Rate:</b> ₹500 / month</div>
+          <div>💳 <b>Active UPI ID:</b> <span id="sysInfoUpi">9766893279@kotak811</span></div>
+          <div>📧 <b>Recovery Email:</b> <span id="sysInfoEmail">dkapoore@gmail.com</span></div>
+          <div>💰 <b>Maintenance Rate:</b> ₹<span id="sysInfoRate">500</span> / month</div>
           <div>🔐 <b>Admin URL:</b> ...exec?page=admin</div>
         </div>
       </div>
       <div class="card">
-        <div class="card-title">🏠 Flat / Owner Profiles</div>
+        <div class="card-title">🏠 Flat / Owner Profiles <span style="font-weight:400;font-size:12px;color:var(--muted)">(Auto-sync from App + Tenant Aadhaar & Family)</span></div>
         <div id="profMsg" class="msg msg-success"></div>
         <div id="profErr" class="msg msg-error"></div>
         <div class="fg">
-          <label>Select Flat</label>
-          <select id="profFlat" onchange="loadFlatProfile()"><option value="">Select flat...</option></select>
+          <label>Select Flat / Shop</label>
+          <select id="profFlat" onchange="loadFlatProfile()"><option value="">Select flat/shop...</option></select>
         </div>
         <div class="form-row">
-          <div class="fg"><label>Owner Name</label><input type="text" id="profOwnerName" placeholder="Owner name"/></div>
-          <div class="fg"><label>Owner Mobile</label><input type="tel" id="profOwnerMobile" placeholder="10-digit mobile no"/></div>
+          <div class="fg"><label>Owner Name</label><input type="text" id="profOwnerName" placeholder="Owner full name"/></div>
+          <div class="fg"><label>Owner Mobile (Notification / WA)</label><input type="tel" id="profOwnerMobile" placeholder="10-digit mobile no"/></div>
         </div>
-        <div class="fg" style="display:flex;align-items:center;gap:8px;margin-bottom:13px">
-          <input type="checkbox" id="profTenantToggle" onchange="toggleTenantFields()" style="width:16px;height:16px;margin:0"/>
-          <label style="margin-bottom:0">Flat is rented (tenant present)</label>
-        </div>
-        <div id="profTenantFields" style="display:none">
-          <div class="form-row">
-            <div class="fg"><label>Tenant Name</label><input type="text" id="profTenantName" placeholder="Tenant name"/></div>
-            <div class="fg"><label>Tenant Mobile</label><input type="tel" id="profTenantMobile" placeholder="10-digit mobile no"/></div>
+        <div class="fg">
+          <label>Occupancy Type (Owner / Tenant)</label>
+          <input type="checkbox" id="profTenantToggle" onchange="toggleTenantFields()" style="display:none"/>
+          <div class="occ-pills">
+            <button type="button" class="occ-pill active" id="occBtnOwner" onclick="setProfOccupancy(false)">🏠 Owner Occupied</button>
+            <button type="button" class="occ-pill" id="occBtnTenant" onclick="setProfOccupancy(true)">🔑 Tenant Occupied</button>
           </div>
         </div>
-        <div class="fg"><label>Email <span style="font-weight:400;color:var(--muted)">(optional)</span></label><input type="email" id="profEmail" placeholder="owner@example.com"/></div>
-        <div class="spin-wrap" id="profSpin"><div class="spinner"></div><p style="font-size:12px;color:var(--muted)">Saving...</p></div>
-        <button class="btn btn-primary" onclick="saveFlatProfileForm()">💾 Save Profile</button>
+        <div id="profTenantFields" style="display:none;background:#FFFBEB;border:1.5px solid #FCD34D;border-radius:12px;padding:12px;margin-bottom:13px;">
+          <div style="font-size:13px;font-weight:800;color:#92400E;margin-bottom:10px;">🔑 Tenant Details, Aadhaar (JPEG) & Family Members</div>
+          <div class="form-row">
+            <div class="fg"><label>Tenant Full Name</label><input type="text" id="profTenantName" placeholder="Tenant name"/></div>
+            <div class="fg"><label>Tenant Mobile (Notification / WA)</label><input type="tel" id="profTenantMobile" placeholder="10-digit mobile no"/></div>
+          </div>
+
+          <label style="display:block;font-size:12px;font-weight:700;color:#78350F;margin-bottom:6px;">🪪 Aadhaar Card JPEG (Front & Back)</label>
+          <div class="aadhaar-grid">
+            <div class="aadhaar-box">
+              <div style="font-size:12px;font-weight:700;color:#1E1B4B;margin-bottom:4px;">Front Side (JPEG)</div>
+              <input type="file" id="profAadhaarFrontInp" accept="image/*" style="font-size:11px;padding:4px;" onchange="handleProfAadhaarPick('front', this)"/>
+              <img id="profAadhaarFrontPrev" class="aadhaar-prev" alt="Aadhaar Front"/>
+              <div id="profAadhaarFrontLink" style="font-size:11px;margin-top:4px;"></div>
+            </div>
+            <div class="aadhaar-box">
+              <div style="font-size:12px;font-weight:700;color:#1E1B4B;margin-bottom:4px;">Back Side (JPEG)</div>
+              <input type="file" id="profAadhaarBackInp" accept="image/*" style="font-size:11px;padding:4px;" onchange="handleProfAadhaarPick('back', this)"/>
+              <img id="profAadhaarBackPrev" class="aadhaar-prev" alt="Aadhaar Back"/>
+              <div id="profAadhaarBackLink" style="font-size:11px;margin-top:4px;"></div>
+            </div>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <label style="margin:0;font-size:12px;font-weight:700;color:#78350F;">👨‍👩‍👧‍👦 Family Members</label>
+            <button type="button" onclick="addProfFamilyRow()" style="background:#1E1B4B;color:#FDE047;border:none;border-radius:7px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer;">+ Add Family Member</button>
+          </div>
+          <div id="profFamilyWrap"></div>
+        </div>
+        <div class="fg"><label>Email <span style="font-weight:400;color:var(--muted)">(optional — also receives notifications)</span></label><input type="email" id="profEmail" placeholder="owner@example.com"/></div>
+        <div class="spin-wrap" id="profSpin"><div class="spinner"></div><p style="font-size:12px;color:var(--muted)">Saving profile & docs...</p></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <button class="btn btn-primary" onclick="saveFlatProfileForm()">💾 Save Profile</button>
+          <button class="btn" id="btnExportCurTenantPdf" style="background:#1E1B4B;color:#FDE047;border:2px solid #F59E0B;" onclick="exportCurrentTenantProfilePDF()">🪪 Tenant Aadhaar+Family PDF</button>
+        </div>
 
         <div class="sec-title" style="margin-top:18px">All Flat Profiles</div>
         <div id="profList"><p style="text-align:center;color:var(--muted);padding:14px;font-size:13px">Loading...</p></div>
@@ -755,6 +856,7 @@
           <button class="btn" style="background:#1E1B4B;color:#FDE047;border:2px solid #F59E0B" onclick="downloadFlatProfilesReport()">📥 A4 Profiles (JPEG)</button>
           <button class="btn" style="background:#059669;color:#fff" onclick="downloadFlatProfilesPDF()">📄 A4 Profiles (PDF)</button>
         </div>
+        <button class="btn" id="btnExportAllTenantsPdf" style="margin-top:8px;background:linear-gradient(135deg,#92400E,#B45309);color:#FEF3C7;border:2px solid #F59E0B;" onclick="exportAllTenantsProfilePDF()">🪪 Export All Tenants KYC PDF (Aadhaar + Family)</button>
       </div>
 
       <div class="card">
@@ -1158,6 +1260,7 @@ function initAdmin() {
   initFlatProfiles();
   loadAllOtherContacts();
   initPendingFlatDropdown();
+  loadAdminProfileAndUpiSettings();
 }
 
 // ==================== SHARED A4 CANVAS + PDF + ZIP ENGINE ====================
@@ -1294,28 +1397,273 @@ var KR_A4 = {
   }
 };
 
+// ==================== ADMIN PROFILE & UPI QR SETTINGS ====================
+var appSettingsCache = {
+  adminUsername: 'admin',
+  adminName: 'Devendra Kapoore',
+  adminDesignation: 'Secretary / Admin',
+  adminMobile: '9766893279',
+  recoveryEmail: 'dkapoore@gmail.com',
+  societyName: 'Kala Residency',
+  upiId: '9766893279@kotak811',
+  upiPayeeName: 'DEVENDRA KAPOORE',
+  maintenanceRate: 500,
+  adminWhatsapp: '919766893279'
+};
+
+function applyAppSettingsToUI_(s) {
+  if (!s) return;
+  appSettingsCache = s;
+  if (s.maintenanceRate) MAINT_RATE = parseFloat(s.maintenanceRate) || 500;
+  var setVal = function(id, val) { var el = document.getElementById(id); if (el && val !== undefined) el.value = val; };
+  var setTxt = function(id, val) { var el = document.getElementById(id); if (el && val !== undefined) el.textContent = val; };
+
+  setVal('profAdminUser', s.adminUsername || 'admin');
+  setVal('profAdminName', s.adminName || '');
+  setVal('profAdminDesig', s.adminDesignation || '');
+  setVal('profAdminMobile', s.adminMobile || '');
+  setVal('profSocietyName', s.societyName || 'Kala Residency');
+  setVal('profRecoveryEmail', s.recoveryEmail || '');
+
+  setVal('upiSettingId', s.upiId || '');
+  setVal('upiSettingName', s.upiPayeeName || '');
+  setVal('upiSettingRate', s.maintenanceRate || 500);
+  setVal('upiSettingWa', s.adminWhatsapp || '');
+
+  setTxt('sysInfoSociety', s.societyName || 'Kala Residency');
+  setTxt('sysInfoUpi', s.upiId || '—');
+  setTxt('sysInfoEmail', s.recoveryEmail || '—');
+  setTxt('sysInfoRate', s.maintenanceRate || 500);
+
+  var ntBy = document.getElementById('ntIssuedBy');
+  if (ntBy && !ntBy.value && s.adminName) {
+    ntBy.value = s.adminName + (s.adminDesignation ? ' (' + s.adminDesignation + ')' : '');
+  }
+  updateUpiSettingsPreview();
+}
+
+function updateUpiSettingsPreview() {
+  var upi = ((document.getElementById('upiSettingId') || {}).value || appSettingsCache.upiId || '').trim();
+  var pn  = ((document.getElementById('upiSettingName') || {}).value || appSettingsCache.upiPayeeName || 'Kala Residency').trim();
+  var amt = ((document.getElementById('upiSettingRate') || {}).value || appSettingsCache.maintenanceRate || 500).toString().trim();
+  var img = document.getElementById('upiPreviewImg');
+  var meta = document.getElementById('upiPreviewMeta');
+  if (upi && img) {
+    var upiUri = 'upi://pay?pa=' + encodeURIComponent(upi) + '&pn=' + encodeURIComponent(pn) + '&am=' + encodeURIComponent(amt || 500) + '&cu=INR&tn=' + encodeURIComponent('Maintenance Test');
+    img.src = 'https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=' + encodeURIComponent(upiUri);
+  }
+  if (meta) {
+    meta.innerHTML = '<b>UPI ID:</b> ' + escapeHtml(upi || 'Not set') + '<br/><b>Payee:</b> ' + escapeHtml(pn || '-') + '<br/><b>Default Amount:</b> ₹' + escapeHtml(amt || '500');
+  }
+}
+
+async function loadAdminProfileAndUpiSettings() {
+  try {
+    var res = await gsCall('getAdminProfileSettings', sessionToken);
+    if (res && res.status === 'success' && res.data) {
+      applyAppSettingsToUI_(res.data);
+    }
+  } catch(e) {
+    applyAppSettingsToUI_(appSettingsCache);
+  }
+}
+
+async function saveAdminProfileSettingsUI() {
+  var msgEl = document.getElementById('admProfMsg');
+  var errEl = document.getElementById('admProfErr');
+  var spin  = document.getElementById('admProfSpin');
+  if (msgEl) msgEl.classList.remove('show');
+  if (errEl) errEl.classList.remove('show');
+
+  var payload = {
+    adminUsername   : (document.getElementById('profAdminUser').value || '').trim(),
+    adminName       : (document.getElementById('profAdminName').value || '').trim(),
+    adminDesignation: (document.getElementById('profAdminDesig').value || '').trim(),
+    adminMobile     : (document.getElementById('profAdminMobile').value || '').trim(),
+    societyName     : (document.getElementById('profSocietyName').value || '').trim(),
+    recoveryEmail   : (document.getElementById('profRecoveryEmail').value || '').trim()
+  };
+  if (payload.adminUsername.length < 3) { showErr(errEl, '⚠ Username must be at least 3 characters.'); return; }
+  if (payload.recoveryEmail && payload.recoveryEmail.indexOf('@') < 1) { showErr(errEl, '⚠ Valid recovery email enter karein.'); return; }
+
+  if (spin) spin.style.display = 'block';
+  try {
+    var res = await gsCall('saveAdminProfileSettings', sessionToken, payload);
+    if (spin) spin.style.display = 'none';
+    if (res && res.status === 'success') {
+      applyAppSettingsToUI_(res.data);
+      showMsg(msgEl, '✅ Admin Profile saved successfully!');
+    } else {
+      showErr(errEl, '❌ ' + ((res && res.message) || 'Save failed'));
+    }
+  } catch(e) {
+    if (spin) spin.style.display = 'none';
+    showErr(errEl, '❌ Server error: ' + (e && e.message ? e.message : e));
+  }
+}
+
+async function saveUpiSettingsUI() {
+  var msgEl = document.getElementById('upiSetMsg');
+  var errEl = document.getElementById('upiSetErr');
+  var spin  = document.getElementById('upiSetSpin');
+  if (msgEl) msgEl.classList.remove('show');
+  if (errEl) errEl.classList.remove('show');
+
+  var upi = (document.getElementById('upiSettingId').value || '').trim();
+  var pn  = (document.getElementById('upiSettingName').value || '').trim();
+  var rate = parseFloat(document.getElementById('upiSettingRate').value || 0);
+  var wa  = (document.getElementById('upiSettingWa').value || '').trim();
+
+  if (!upi || upi.indexOf('@') < 1 || /\s/.test(upi)) {
+    showErr(errEl, '⚠ Valid UPI ID enter karein (e.g. name@kotak811).'); return;
+  }
+  if (!pn) { showErr(errEl, '⚠ Payee Name required hai.'); return; }
+  if (!rate || rate <= 0) { showErr(errEl, '⚠ Maintenance rate 0 se zyada hona chahiye.'); return; }
+
+  if (spin) spin.style.display = 'block';
+  try {
+    var res = await gsCall('saveAdminProfileSettings', sessionToken, {
+      upiId: upi, upiPayeeName: pn, maintenanceRate: rate, adminWhatsapp: wa
+    });
+    if (spin) spin.style.display = 'none';
+    if (res && res.status === 'success') {
+      applyAppSettingsToUI_(res.data);
+      showMsg(msgEl, '✅ UPI QR Setting saved! Resident payment form me ab naya UPI ID use hoga.');
+    } else {
+      showErr(errEl, '❌ ' + ((res && res.message) || 'Save failed'));
+    }
+  } catch(e) {
+    if (spin) spin.style.display = 'none';
+    showErr(errEl, '❌ Server error: ' + (e && e.message ? e.message : e));
+  }
+}
+
 // ==================== FLAT / OWNER PROFILES ====================
 var flatProfilesCache = [];
+var profAadhaarPending = { front: null, back: null };
+var profExistingDocs = { frontUrl: '', backUrl: '' };
+
+function compressImageToJpegObj_(file, prefix) {
+  return new Promise(function(resolve, reject) {
+    if (!file) { resolve(null); return; }
+    var reader = new FileReader();
+    reader.onload = function(ev) {
+      var img = new Image();
+      img.onload = function() {
+        var maxW = 1200;
+        var w = img.width, h = img.height;
+        if (w > maxW) { h = Math.round(h * maxW / w); w = maxW; }
+        var cv = document.createElement('canvas');
+        cv.width = w; cv.height = h;
+        var ctx = cv.getContext('2d');
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        var dataUrl = cv.toDataURL('image/jpeg', 0.82);
+        resolve({
+          base64: dataUrl.split(',')[1],
+          mimeType: 'image/jpeg',
+          fileName: (prefix || 'doc') + '_' + Date.now() + '.jpg',
+          dataUrl: dataUrl
+        });
+      };
+      img.onerror = function() { reject(new Error('Invalid image file')); };
+      img.src = ev.target.result;
+    };
+    reader.onerror = function() { reject(new Error('Could not read file')); };
+    reader.readAsDataURL(file);
+  });
+}
 
 async function initFlatProfiles() {
   var flatSel = document.getElementById('profFlat');
   if (flatSel && flatSel.options.length <= 1) {
     try {
       var flats = await gsCall('getFlatsList');
+      var seen = {};
       flats.forEach(function(f) {
+        seen[f.flat] = true;
         var o = document.createElement('option');
         o.value = f.flat;
         o.textContent = f.flat + (f.owner ? ' — ' + f.owner : '');
         flatSel.appendChild(o);
+      });
+      ['Shop 1','Shop 2','Shop 3','Shop 4','Shop 5'].forEach(function(s) {
+        if (!seen[s]) {
+          var o = document.createElement('option');
+          o.value = s; o.textContent = s;
+          flatSel.appendChild(o);
+        }
       });
     } catch(e) {}
   }
   loadAllFlatProfiles();
 }
 
+function setProfOccupancy(isTenant) {
+  var chk = document.getElementById('profTenantToggle');
+  if (chk) chk.checked = !!isTenant;
+  toggleTenantFields();
+}
+
 function toggleTenantFields() {
-  document.getElementById('profTenantFields').style.display =
-    document.getElementById('profTenantToggle').checked ? 'block' : 'none';
+  var isTenant = !!document.getElementById('profTenantToggle').checked;
+  document.getElementById('profTenantFields').style.display = isTenant ? 'block' : 'none';
+  var bOwn = document.getElementById('occBtnOwner');
+  var bTen = document.getElementById('occBtnTenant');
+  if (bOwn) bOwn.classList.toggle('active', !isTenant);
+  if (bTen) bTen.classList.toggle('active', isTenant);
+}
+
+async function handleProfAadhaarPick(side, input) {
+  var file = input && input.files && input.files[0];
+  if (!file) return;
+  try {
+    var flat = (document.getElementById('profFlat').value || 'Flat').replace(/\s+/g, '_');
+    var obj = await compressImageToJpegObj_(file, flat + '_Aadhaar_' + side);
+    profAadhaarPending[side] = obj;
+    var prev = document.getElementById(side === 'front' ? 'profAadhaarFrontPrev' : 'profAadhaarBackPrev');
+    if (prev && obj) { prev.src = obj.dataUrl; prev.style.display = 'block'; }
+  } catch(e) {
+    alert('Could not process image: ' + e.message);
+  }
+}
+
+function addProfFamilyRow(member) {
+  var wrap = document.getElementById('profFamilyWrap');
+  if (!wrap) return;
+  member = member || {};
+  var row = document.createElement('div');
+  row.className = 'fam-member-row';
+  row.innerHTML =
+    '<input type="text" class="fam-name" placeholder="Member Name" value="' + escapeHtml(member.name || '') + '" style="padding:7px 9px;font-size:12px;"/>' +
+    '<select class="fam-rel" style="padding:7px 8px;font-size:12px;">' +
+      ['Spouse','Son','Daughter','Father','Mother','Brother','Sister','Other'].map(function(rel) {
+        return '<option value="' + rel + '"' + (member.relation === rel ? ' selected' : '') + '>' + rel + '</option>';
+      }).join('') +
+    '</select>' +
+    '<input type="text" class="fam-info" placeholder="Age / Mobile" value="' + escapeHtml(member.ageMobile || '') + '" style="padding:7px 9px;font-size:12px;"/>' +
+    '<button type="button" onclick="this.parentElement.remove()" style="background:#FEE2E2;color:#B91C1C;border:none;border-radius:7px;padding:7px 10px;font-weight:700;cursor:pointer;">✕</button>';
+  wrap.appendChild(row);
+}
+
+function renderProfFamilyMembers(list) {
+  var wrap = document.getElementById('profFamilyWrap');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  (list || []).forEach(function(m) { addProfFamilyRow(m); });
+}
+
+function getProfFamilyMembers() {
+  var rows = document.querySelectorAll('#profFamilyWrap .fam-member-row');
+  var out = [];
+  for (var i = 0; i < rows.length; i++) {
+    var nm = (rows[i].querySelector('.fam-name').value || '').trim();
+    var rel = (rows[i].querySelector('.fam-rel').value || 'Other').trim();
+    var info = (rows[i].querySelector('.fam-info').value || '').trim();
+    if (nm) out.push({ name: nm, relation: rel, ageMobile: info });
+  }
+  return out;
 }
 
 function selectFlatForEdit(flat) {
@@ -1334,8 +1682,16 @@ function loadFlatProfile() {
   document.getElementById('profTenantName').value = '';
   document.getElementById('profTenantMobile').value = '';
   document.getElementById('profEmail').value = '';
-  document.getElementById('profTenantToggle').checked = false;
-  toggleTenantFields();
+  profAadhaarPending = { front: null, back: null };
+  profExistingDocs = { frontUrl: '', backUrl: '' };
+  var fInp = document.getElementById('profAadhaarFrontInp'); if (fInp) fInp.value = '';
+  var bInp = document.getElementById('profAadhaarBackInp');  if (bInp) bInp.value = '';
+  var fPrev = document.getElementById('profAadhaarFrontPrev'); if (fPrev) { fPrev.src = ''; fPrev.style.display = 'none'; }
+  var bPrev = document.getElementById('profAadhaarBackPrev');  if (bPrev) { bPrev.src = ''; bPrev.style.display = 'none'; }
+  var fLnk = document.getElementById('profAadhaarFrontLink'); if (fLnk) fLnk.innerHTML = '';
+  var bLnk = document.getElementById('profAadhaarBackLink');  if (bLnk) bLnk.innerHTML = '';
+  renderProfFamilyMembers([]);
+  setProfOccupancy(false);
   if (!flat) return;
 
   var existing = flatProfilesCache.find(function(p) { return p.flat === flat; });
@@ -1343,11 +1699,15 @@ function loadFlatProfile() {
     document.getElementById('profOwnerName').value = existing.ownerName || '';
     document.getElementById('profOwnerMobile').value = existing.ownerMobile || '';
     document.getElementById('profEmail').value = existing.email || '';
+    profExistingDocs.frontUrl = existing.aadhaarFrontUrl || '';
+    profExistingDocs.backUrl  = existing.aadhaarBackUrl || '';
+    if (fLnk && existing.aadhaarFrontUrl) fLnk.innerHTML = '<a href="' + escapeHtml(existing.aadhaarFrontUrl) + '" target="_blank" rel="noopener" style="color:#059669;font-weight:700;">✅ Saved Front JPEG ↗</a>';
+    if (bLnk && existing.aadhaarBackUrl)  bLnk.innerHTML = '<a href="' + escapeHtml(existing.aadhaarBackUrl)  + '" target="_blank" rel="noopener" style="color:#059669;font-weight:700;">✅ Saved Back JPEG ↗</a>';
     if (existing.tenantPresent) {
-      document.getElementById('profTenantToggle').checked = true;
+      setProfOccupancy(true);
       document.getElementById('profTenantName').value = existing.tenantName || '';
       document.getElementById('profTenantMobile').value = existing.tenantMobile || '';
-      toggleTenantFields();
+      renderProfFamilyMembers(existing.familyMembers || []);
     }
   }
 }
@@ -1370,12 +1730,32 @@ async function loadAllFlatProfiles() {
       var badge = p.saved
         ? '<span style="background:#D1FAE5;color:#065F46;font-size:10px;font-weight:700;padding:2px 7px;border-radius:10px;margin-left:6px">Saved</span>'
         : '<span style="background:#F1F5F9;color:#64748B;font-size:10px;font-weight:700;padding:2px 7px;border-radius:10px;margin-left:6px">Default</span>';
+      var occBadge = p.tenantPresent
+        ? '<span style="background:#FEF3C7;color:#92400E;font-size:10px;font-weight:700;padding:2px 7px;border-radius:10px;margin-left:4px">Tenant</span>'
+        : '<span style="background:#EEF2FF;color:#312E81;font-size:10px;font-weight:700;padding:2px 7px;border-radius:10px;margin-left:4px">Owner</span>';
+      var appBadge = (p.appSource && p.appSource !== 'Admin')
+        ? '<span style="background:#DBEAFE;color:#1D4ED8;font-size:10px;font-weight:700;padding:2px 7px;border-radius:10px;margin-left:4px">📲 ' + escapeHtml(p.appSource) + '</span>'
+        : '';
+      var famCount = (p.familyMembers && p.familyMembers.length) ? p.familyMembers.length : 0;
+      var famLine = famCount
+        ? '<br><span style="color:#4F46E5;font-size:11.5px;font-weight:600">👨‍👩‍👧‍👦 Family (' + famCount + '): ' + p.familyMembers.map(function(m){ return escapeHtml(m.name) + (m.relation ? ' ('+escapeHtml(m.relation)+')' : ''); }).join(', ') + '</span>'
+        : '';
+      var docsLine = (p.aadhaarFrontUrl || p.aadhaarBackUrl)
+        ? '<br><span style="font-size:11px;font-weight:700;">🪪 Aadhaar: ' +
+            (p.aadhaarFrontUrl ? '<a href="' + escapeHtml(p.aadhaarFrontUrl) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="color:#059669;margin-right:8px;">Front JPEG ↗</a>' : '') +
+            (p.aadhaarBackUrl  ? '<a href="' + escapeHtml(p.aadhaarBackUrl)  + '" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="color:#059669;">Back JPEG ↗</a>' : '') +
+          '</span>'
+        : '';
       return '<div onclick="selectFlatForEdit(\'' + escapeHtml(p.flat) + '\')" style="cursor:pointer;padding:10px 12px;border-bottom:1px solid var(--border);font-size:13px;display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
-        '<div><b>' + escapeHtml(p.flat) + '</b> — ' + escapeHtml(p.ownerName || '(no name)') + badge +
+        '<div><b>' + escapeHtml(p.flat) + '</b> — ' + escapeHtml(p.ownerName || '(no name)') + badge + occBadge + appBadge +
           (p.ownerMobile ? '<br><span style="color:#047857;font-weight:600">📱 ' + escapeHtml(p.ownerMobile) + '</span>' : '<br><span style="color:#94A3B8;font-size:11px">No mobile saved — tap to add</span>') +
           (p.tenantPresent ? '<br><span style="color:#92400E;font-weight:600">Tenant: ' + escapeHtml(p.tenantName||'-') + (p.tenantMobile ? ' · 📱 ' + escapeHtml(p.tenantMobile) : '') + '</span>' : '') +
+          famLine + docsLine +
         '</div>' +
-        '<span style="font-size:12px;color:var(--primary);font-weight:700">✏️ Edit</span>' +
+        '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0;">' +
+          '<span style="font-size:12px;color:var(--primary);font-weight:700">✏️ Edit</span>' +
+          (p.tenantPresent ? '<button type="button" onclick="event.stopPropagation();exportSingleTenantPdfByFlat(\'' + escapeHtml(p.flat) + '\')" style="background:#1E1B4B;color:#FDE047;border:1px solid #F59E0B;border-radius:6px;padding:3px 8px;font-size:10.5px;font-weight:700;cursor:pointer;">🪪 KYC PDF</button>' : '') +
+        '</div>' +
         '</div>';
     }).join('');
   } catch(e) {
@@ -1391,6 +1771,7 @@ async function saveFlatProfileForm() {
   var tenantName    = document.getElementById('profTenantName').value.trim();
   var tenantMobile  = document.getElementById('profTenantMobile').value.trim();
   var email         = document.getElementById('profEmail').value.trim();
+  var familyMembers = tenantPresent ? getProfFamilyMembers() : [];
 
   if (!flat) { showMsg('profErr', 'Please select a flat', 'error'); return; }
   if (!ownerName) { showMsg('profErr', 'Please enter owner name', 'error'); return; }
@@ -1399,7 +1780,12 @@ async function saveFlatProfileForm() {
   var payload = {
     flat: flat, ownerName: ownerName, ownerMobile: ownerMobile,
     tenantPresent: tenantPresent, tenantName: tenantName, tenantMobile: tenantMobile,
-    email: email
+    email: email,
+    aadhaarFrontUrl: profExistingDocs.frontUrl || '',
+    aadhaarBackUrl: profExistingDocs.backUrl || '',
+    aadhaarFrontFile: profAadhaarPending.front ? { base64: profAadhaarPending.front.base64, mimeType: 'image/jpeg', fileName: profAadhaarPending.front.fileName } : null,
+    aadhaarBackFile:  profAadhaarPending.back  ? { base64: profAadhaarPending.back.base64,  mimeType: 'image/jpeg', fileName: profAadhaarPending.back.fileName }  : null,
+    familyMembers: familyMembers
   };
   var res;
   try {
@@ -1409,7 +1795,8 @@ async function saveFlatProfileForm() {
   }
   document.getElementById('profSpin').style.display = 'none';
   if (res && res.status === 'success') {
-    showMsg('profMsg', '✅ Profile saved!', 'success');
+    profAadhaarPending = { front: null, back: null };
+    showMsg('profMsg', '✅ Profile, Aadhaar & Family Members saved!', 'success');
     loadAllFlatProfiles();
   } else {
     showMsg('profErr', (res && res.message) || 'Save failed', 'error');
@@ -1503,9 +1890,11 @@ function buildFlatProfilesA4Canvases() {
       ctx.textAlign = 'center';
       ctx.fillText(mob, KR_A4.M + colW[0] + colW[1] + colW[2] / 2, midY);
 
+      var famN = (p.familyMembers && p.familyMembers.length) ? p.familyMembers.length : 0;
+      var hasAadh = (p.aadhaarFrontUrl || p.aadhaarBackUrl) ? ' · Aadhaar✓' : '';
       var occ = p.tenantPresent
-        ? ('Tenant: ' + (p.tenantName || '-') + (p.tenantMobile ? ' · ' + p.tenantMobile : ''))
-        : 'Self Occupied';
+        ? ('Tenant: ' + (p.tenantName || '-') + (p.tenantMobile ? ' · ' + p.tenantMobile : '') + (famN ? ' (' + famN + ' Fam' + hasAadh + ')' : (hasAadh ? ' (Aadhaar✓)' : '')))
+        : 'Owner Occupied';
       var tSz = KR_A4.fitFont(ctx, occ, colW[3] - 28, 26, 19);
       ctx.fillStyle = p.tenantPresent ? '#92400E' : '#334155';
       ctx.font = 'bold ' + tSz + 'px Arial, sans-serif';
@@ -1536,6 +1925,267 @@ function downloadFlatProfilesReport() {
 function downloadFlatProfilesPDF() {
   if (!flatProfilesCache.length) { alert('No profiles loaded yet.'); return; }
   KR_A4.downloadPDF(buildFlatProfilesA4Canvases(), 'Kala_Residency_Flat_Profiles_A4.pdf');
+}
+
+function loadImgAsync_(src) {
+  return new Promise(function(resolve) {
+    if (!src) { resolve(null); return; }
+    var img = new Image();
+    img.onload = function() { resolve(img); };
+    img.onerror = function() { resolve(null); };
+    img.src = src;
+  });
+}
+
+async function buildTenantProfileKycA4Canvas_(profile, frontDataUrl, backDataUrl) {
+  var page = KR_A4.newPage('KALA RESIDENCY — TENANT KYC & FAMILY PROFILE', (profile.flat || '') + '  •  ' + (profile.tenantName || profile.ownerName || ''));
+  var ctx = page.ctx;
+  var y = page.y + 18;
+  var M = KR_A4.M, CW = KR_A4.CW;
+
+  // 1. Summary KPI Cards
+  var famList = Array.isArray(profile.familyMembers) ? profile.familyMembers : [];
+  y = KR_A4.drawCards(ctx, y, [
+    { label: 'FLAT / SHOP',    val: profile.flat || '-',               bg: '#EFF6FF', border: '#3B82F6', titleCol: '#1E40AF', valCol: '#1D4ED8' },
+    { label: 'OCCUPANCY',      val: profile.tenantPresent ? 'TENANT' : 'OWNER', bg: '#FFFBEB', border: '#F59E0B', titleCol: '#92400E', valCol: '#B45309' },
+    { label: 'FAMILY MEMBERS', val: String(famList.length),            bg: '#F5F3FF', border: '#8B5CF6', titleCol: '#5B21B6', valCol: '#6D28D9' },
+    { label: 'AADHAAR KYC',    val: (frontDataUrl && backDataUrl) ? 'BOTH✓' : ((frontDataUrl || backDataUrl) ? 'PARTIAL' : 'PENDING'), bg: '#ECFDF5', border: '#10B981', titleCol: '#065F46', valCol: '#047857' }
+  ]);
+
+  // 2. Owner & Tenant Information Box
+  y += 18;
+  var infoH = 270;
+  ctx.fillStyle = '#F8FAFC';
+  KR_A4.rr(ctx, M, y, CW, infoH, 16); ctx.fill();
+  ctx.strokeStyle = '#312E81'; ctx.lineWidth = 3;
+  KR_A4.rr(ctx, M, y, CW, infoH, 16); ctx.stroke();
+
+  ctx.fillStyle = '#312E81';
+  ctx.fillRect(M, y, CW, 56);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = 'bold 26px Arial, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('RESIDENT & OWNER VERIFICATION DETAILS', M + 22, y + 37);
+
+  var halfW = CW / 2;
+  ctx.beginPath(); ctx.moveTo(M + halfW, y + 56); ctx.lineTo(M + halfW, y + infoH);
+  ctx.strokeStyle = '#CBD5E1'; ctx.lineWidth = 2; ctx.stroke();
+
+  var leftRows = [
+    ['Owner Name', profile.ownerName || '-'],
+    ['Owner Mobile', profile.ownerMobile || 'Not Saved'],
+    ['Email', profile.email || '-'],
+    ['App Sync', profile.appSource || 'Admin Entry']
+  ];
+  var rightRows = [
+    ['Tenant Name', profile.tenantName || (profile.tenantPresent ? '-' : profile.ownerName || '-')],
+    ['Tenant Mobile', profile.tenantMobile || profile.registeredMobile || 'Not Saved'],
+    ['Registered Alert No', profile.registeredMobile || profile.tenantMobile || profile.ownerMobile || '-'],
+    ['Updated On', profile.lastUpdated || new Date().toLocaleDateString('en-IN')]
+  ];
+  for (var i = 0; i < 4; i++) {
+    var ry = y + 96 + i * 44;
+    ctx.font = 'bold 21px Arial, sans-serif'; ctx.fillStyle = '#475569'; ctx.textAlign = 'left';
+    ctx.fillText(leftRows[i][0] + ':', M + 22, ry);
+    ctx.fillStyle = '#0F172A'; ctx.font = 'bold 23px Arial, sans-serif';
+    ctx.fillText(String(leftRows[i][1]).substring(0, 32), M + 210, ry);
+
+    ctx.font = 'bold 21px Arial, sans-serif'; ctx.fillStyle = '#92400E';
+    ctx.fillText(rightRows[i][0] + ':', M + halfW + 22, ry);
+    ctx.fillStyle = '#0F172A'; ctx.font = 'bold 23px Arial, sans-serif';
+    ctx.fillText(String(rightRows[i][1]).substring(0, 28), M + halfW + 250, ry);
+  }
+  y += infoH + 22;
+
+  // 3. Family Members Table
+  var famHdrH = 56;
+  ctx.fillStyle = '#1E1B4B';
+  ctx.fillRect(M, y, CW, famHdrH);
+  ctx.fillStyle = '#FDE047';
+  ctx.font = 'bold 25px Arial, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('👨‍👩‍👧‍👦 FAMILY MEMBERS (' + famList.length + ')', M + 22, y + 37);
+  y += famHdrH;
+
+  var fCols = [90, 630, 390, CW - (90 + 630 + 390)];
+  var fSubH = 48;
+  ctx.fillStyle = '#312E81';
+  ctx.fillRect(M, y, CW, fSubH);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = 'bold 21px Arial, sans-serif';
+  var fHdrs = ['#', 'MEMBER FULL NAME', 'RELATION', 'AGE / MOBILE'];
+  var fx = M;
+  fHdrs.forEach(function(h, idx) {
+    ctx.textAlign = (idx === 0) ? 'center' : 'left';
+    ctx.fillText(h, idx === 0 ? fx + fCols[0]/2 : fx + 16, y + 32);
+    fx += fCols[idx];
+  });
+  y += fSubH;
+
+  var maxFamShow = Math.min(8, famList.length);
+  var fRowH = 52;
+  if (maxFamShow === 0) {
+    ctx.fillStyle = '#FFFBEB'; ctx.fillRect(M, y, CW, 62);
+    ctx.strokeStyle = '#CBD5E1'; ctx.lineWidth = 1.8; ctx.strokeRect(M, y, CW, 62);
+    ctx.fillStyle = '#64748B'; ctx.font = 'bold 23px Arial, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('No family members added for this profile.', KR_A4.W / 2, y + 39);
+    y += 62;
+  } else {
+    for (var fi = 0; fi < maxFamShow; fi++) {
+      var fm = famList[fi] || {};
+      ctx.fillStyle = (fi % 2 === 0) ? '#FFFFFF' : '#F8FAFC';
+      ctx.fillRect(M, y, CW, fRowH);
+      ctx.strokeStyle = '#CBD5E1'; ctx.lineWidth = 1.6; ctx.strokeRect(M, y, CW, fRowH);
+      var fcx = M;
+      fCols.forEach(function(w, ci) {
+        if (ci > 0) { ctx.beginPath(); ctx.moveTo(fcx, y); ctx.lineTo(fcx, y + fRowH); ctx.stroke(); }
+        fcx += w;
+      });
+      var fMid = y + 34;
+      ctx.fillStyle = '#312E81'; ctx.font = 'bold 22px Arial, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(String(fi + 1), M + fCols[0]/2, fMid);
+      ctx.fillStyle = '#0F172A'; ctx.font = 'bold 23px Arial, sans-serif'; ctx.textAlign = 'left';
+      ctx.fillText(String(fm.name || '-').substring(0, 34), M + fCols[0] + 16, fMid);
+      ctx.fillStyle = '#4F46E5'; ctx.fillText(String(fm.relation || '-'), M + fCols[0] + fCols[1] + 16, fMid);
+      ctx.fillStyle = '#334155'; ctx.fillText(String(fm.ageMobile || '-').substring(0, 26), M + fCols[0] + fCols[1] + fCols[2] + 16, fMid);
+      y += fRowH;
+    }
+  }
+
+  // 4. Aadhaar Card Front & Back Photos Side-by-Side
+  y += 26;
+  ctx.fillStyle = '#92400E';
+  ctx.fillRect(M, y, CW, 54);
+  ctx.fillStyle = '#FEF3C7';
+  ctx.font = 'bold 25px Arial, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('🪪 AADHAAR CARD DOCUMENTS (FRONT & BACK JPEG)', M + 22, y + 36);
+  y += 66;
+
+  var availImgH = Math.max(360, KR_A4.H - 135 - y);
+  var boxW = Math.floor((CW - 24) / 2);
+  var boxH = Math.min(540, availImgH);
+
+  var imgs = await Promise.all([loadImgAsync_(frontDataUrl), loadImgAsync_(backDataUrl)]);
+  var sides = [
+    { title: 'AADHAAR CARD — FRONT SIDE', img: imgs[0], x: M },
+    { title: 'AADHAAR CARD — BACK SIDE',  img: imgs[1], x: M + boxW + 24 }
+  ];
+  sides.forEach(function(s) {
+    ctx.fillStyle = '#FFFBEB';
+    KR_A4.rr(ctx, s.x, y, boxW, boxH, 14); ctx.fill();
+    ctx.strokeStyle = '#F59E0B'; ctx.lineWidth = 3;
+    KR_A4.rr(ctx, s.x, y, boxW, boxH, 14); ctx.stroke();
+
+    ctx.fillStyle = '#1E1B4B';
+    ctx.fillRect(s.x, y, boxW, 46);
+    ctx.fillStyle = '#FDE047';
+    ctx.font = 'bold 21px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(s.title, s.x + boxW / 2, y + 31);
+
+    if (s.img) {
+      var pad = 16;
+      var maxIW = boxW - pad * 2;
+      var maxIH = boxH - 46 - pad * 2;
+      var scale = Math.min(maxIW / s.img.width, maxIH / s.img.height);
+      var dw = Math.round(s.img.width * scale);
+      var dh = Math.round(s.img.height * scale);
+      var dx = s.x + Math.round((boxW - dw) / 2);
+      var dy = y + 46 + Math.round((maxIH + pad * 2 - dh) / 2);
+      ctx.drawImage(s.img, dx, dy, dw, dh);
+    } else {
+      ctx.fillStyle = '#B91C1C';
+      ctx.font = 'bold 23px Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Document Not Uploaded', s.x + boxW / 2, y + boxH / 2 + 20);
+    }
+  });
+
+  KR_A4.drawFooter(
+    ctx,
+    (profile.flat || '') + ' TENANT KYC  —  ' + (profile.tenantName || profile.ownerName || '') + '  |  FAMILY: ' + famList.length,
+    'Kala Residency Society Verification PDF  •  Official Record'
+  );
+  return page.canvas;
+}
+
+async function exportSingleTenantPdfByFlat(flat) {
+  var p = (flatProfilesCache || []).find(function(x) { return x.flat === flat; });
+  if (!p) { alert('Profile not found for ' + flat); return; }
+  document.getElementById('profSpin').style.display = 'block';
+  try {
+    var imgs = await gsCall('getTenantAadhaarImagesBase64', sessionToken, flat);
+    var frontUrl = (imgs && imgs.frontDataUrl) || '';
+    var backUrl  = (imgs && imgs.backDataUrl)  || '';
+    var canvas = await buildTenantProfileKycA4Canvas_(p, frontUrl, backUrl);
+    document.getElementById('profSpin').style.display = 'none';
+    KR_A4.downloadPDF([canvas], 'Kala_Residency_' + flat.replace(/\s+/g, '_') + '_Tenant_KYC.pdf');
+  } catch(e) {
+    document.getElementById('profSpin').style.display = 'none';
+    alert('❌ PDF export failed: ' + (e && e.message ? e.message : e));
+  }
+}
+
+async function exportCurrentTenantProfilePDF() {
+  var flat = document.getElementById('profFlat').value;
+  if (!flat) { showMsg('profErr', 'Pehle Flat / Shop select karein.', 'error'); return; }
+  var isTenant = document.getElementById('profTenantToggle').checked;
+  var profile = {
+    flat: flat,
+    ownerName: document.getElementById('profOwnerName').value.trim(),
+    ownerMobile: document.getElementById('profOwnerMobile').value.trim(),
+    tenantPresent: isTenant,
+    tenantName: document.getElementById('profTenantName').value.trim(),
+    tenantMobile: document.getElementById('profTenantMobile').value.trim(),
+    email: document.getElementById('profEmail').value.trim(),
+    familyMembers: isTenant ? getProfFamilyMembers() : [],
+    appSource: 'Admin'
+  };
+  var btn = document.getElementById('btnExportCurTenantPdf');
+  var orig = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Building PDF...'; }
+  try {
+    var frontData = profAadhaarPending.front ? profAadhaarPending.front.dataUrl : '';
+    var backData  = profAadhaarPending.back  ? profAadhaarPending.back.dataUrl  : '';
+    if ((!frontData || !backData) && (profExistingDocs.frontUrl || profExistingDocs.backUrl)) {
+      var imgs = await gsCall('getTenantAadhaarImagesBase64', sessionToken, flat);
+      if (!frontData && imgs && imgs.frontDataUrl) frontData = imgs.frontDataUrl;
+      if (!backData  && imgs && imgs.backDataUrl)  backData  = imgs.backDataUrl;
+    }
+    var canvas = await buildTenantProfileKycA4Canvas_(profile, frontData, backData);
+    KR_A4.downloadPDF([canvas], 'Kala_Residency_' + flat.replace(/\s+/g, '_') + '_Profile_KYC.pdf');
+  } catch(e) {
+    alert('❌ PDF export failed: ' + (e && e.message ? e.message : e));
+  }
+  if (btn) { btn.disabled = false; btn.textContent = orig; }
+}
+
+async function exportAllTenantsProfilePDF() {
+  var tenants = (flatProfilesCache || []).filter(function(p) { return p.tenantPresent; });
+  if (!tenants.length) { alert('Abhi koi Tenant-occupied flat saved nahi hai.'); return; }
+  var btn = document.getElementById('btnExportAllTenantsPdf');
+  var orig = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; }
+  var canvases = [];
+  try {
+    for (var i = 0; i < tenants.length; i++) {
+      var t = tenants[i];
+      if (btn) btn.textContent = '⏳ Fetching KYC (' + (i + 1) + '/' + tenants.length + ': ' + t.flat + ')...';
+      var fUrl = '', bUrl = '';
+      try {
+        var imgs = await gsCall('getTenantAadhaarImagesBase64', sessionToken, t.flat);
+        fUrl = (imgs && imgs.frontDataUrl) || '';
+        bUrl = (imgs && imgs.backDataUrl)  || '';
+      } catch(ie) {}
+      var cv = await buildTenantProfileKycA4Canvas_(t, fUrl, bUrl);
+      canvases.push(cv);
+    }
+    KR_A4.downloadPDF(canvases, 'Kala_Residency_All_Tenants_KYC_Aadhaar_Family.pdf');
+  } catch(e) {
+    alert('❌ Export failed: ' + (e && e.message ? e.message : e));
+  }
+  if (btn) { btn.disabled = false; btn.textContent = orig; }
 }
 
 // ==================== OTHER CONTACTS ====================
@@ -1944,7 +2594,7 @@ function switchTab(btn, tab) {
   if (tab === 'pending')     loadPendingCharges();
   if (tab === 'notice')      loadNoticesTab();
   if (tab === 'finsecurity') loadFinSec();
-  if (tab === 'settings')    { loadAllFlatProfiles(); loadAllOtherContacts(); }
+  if (tab === 'settings')    { loadAdminProfileAndUpiSettings(); loadAllFlatProfiles(); loadAllOtherContacts(); }
   // Show floating slicer only on maintenance tab
   document.getElementById('maintSlicer').style.display = (tab === 'maintenance') ? 'flex' : 'none';
   if (tab === 'visitors') startVisitorPoll(); else stopVisitorPoll();
@@ -2060,11 +2710,22 @@ function readB64(file) {
   });
 }
 
-// Helper: google.script.run as Promise
+// Helper: google.script.run as Promise (with safe function-existence check)
 function gsCall(fn, ...args) {
   return new Promise(function(res, rej) {
+    if (typeof google === 'undefined' || !google.script || !google.script.run) {
+      rej(new Error('Not connected to Google Apps Script server.'));
+      return;
+    }
     var call = google.script.run.withSuccessHandler(res).withFailureHandler(rej);
-    call[fn].apply(call, args);
+    if (!call || typeof call[fn] !== 'function') {
+      var err = new Error('Function "' + fn + '" is not available in the deployed Code.gs. Please update Code.gs and Deploy → Manage deployments → New version.');
+      err.code = 'MISSING_SERVER_FN';
+      err.fnName = fn;
+      rej(err);
+      return;
+    }
+    call[fn](...args);
   });
 }
 
@@ -3007,34 +3668,189 @@ function renderQrConfirmQueue(qrList, curMonth, curYear) {
   }
   var itemsHtml = qrList.map(function(q, idx) {
     var pid = escapeHtml(q.paymentId || ('ROW_' + idx));
+    var flatEsc = escapeHtml(q.flat || '');
+    var amtNum = parseFloat(q.amount || 0);
     return '<div class="qr-queue-item">' +
-      '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap;">' +
-        '<div>' +
-          '<div style="font-size:14px;font-weight:800;color:#1E1B4B;">' + escapeHtml(q.flat) + ' — ' + escapeHtml(q.name || '') + '</div>' +
-          '<div style="font-size:12px;color:#92400E;margin-top:2px;"><b>' + escapeHtml(q.monthLabel || '') + '</b> · ' + escapeHtml(q.purpose || 'Maintenance') + '</div>' +
-          '<div style="font-size:11px;color:#64748B;margin-top:2px;">ID: <b>' + pid + '</b> · Generated: ' + escapeHtml(q.date || '') + ' ' + escapeHtml(q.time || '') + '</div>' +
+      '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">' +
+        '<div style="display:flex;align-items:flex-start;gap:10px;">' +
+          '<input type="checkbox" class="bulk-chk qr-q-chk" data-pid="' + pid + '" data-flat="' + flatEsc + '" data-amt="' + amtNum + '" onchange="updateQrQueueSelectionUI()" style="margin-top:3px!important;" />' +
+          '<div>' +
+            '<div style="font-size:14px;font-weight:800;color:#1E1B4B;">' + flatEsc + ' — ' + escapeHtml(q.name || '') + '</div>' +
+            '<div style="font-size:12px;color:#92400E;margin-top:2px;"><b>' + escapeHtml(q.monthLabel || '') + '</b> · ' + escapeHtml(q.purpose || 'Maintenance') + '</div>' +
+            '<div style="font-size:11px;color:#64748B;margin-top:2px;">ID: <b>' + pid + '</b> · Generated: ' + escapeHtml(q.date || '') + ' ' + escapeHtml(q.time || '') + '</div>' +
+          '</div>' +
         '</div>' +
-        '<div style="font-size:20px;font-weight:900;color:#B45309;">₹' + parseFloat(q.amount || 0).toLocaleString('en-IN') + '</div>' +
+        '<div style="font-size:20px;font-weight:900;color:#B45309;">₹' + amtNum.toLocaleString('en-IN') + '</div>' +
       '</div>' +
       '<div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;align-items:center;">' +
         '<select id="qrMode_' + pid + '" style="width:auto;padding:6px 10px;font-size:12px;font-weight:700;">' +
           '<option value="UPI">UPI</option><option value="Cash">Cash</option><option value="Bank Transfer">Bank Transfer</option>' +
         '</select>' +
         '<input type="text" id="qrNote_' + pid + '" placeholder="UTR / Note (optional)" style="flex:1;min-width:120px;padding:6px 10px;font-size:12px;"/>' +
-        '<button class="btn-confirm-qr" onclick="confirmQrPaymentUI(\'' + pid + '\',\'' + escapeHtml(q.flat) + '\',' + (parseFloat(q.amount||0)) + ',\'' + curMonth + '\',\'' + curYear + '\')">✅ Confirm Payment</button>' +
-        '<button class="btn-cancel-qr" onclick="cancelQrPaymentUI(\'' + pid + '\',\'' + escapeHtml(q.flat) + '\',\'' + curMonth + '\',\'' + curYear + '\')">❌ Cancel QR</button>' +
+        '<button class="btn-confirm-qr" onclick="confirmQrPaymentUI(\'' + pid + '\',\'' + flatEsc + '\',' + amtNum + ',\'' + curMonth + '\',\'' + curYear + '\')">✅ Confirm Payment</button>' +
+        '<button class="btn-cancel-qr" onclick="cancelQrPaymentUI(\'' + pid + '\',\'' + flatEsc + '\',\'' + curMonth + '\',\'' + curYear + '\')">❌ Cancel QR</button>' +
       '</div>' +
     '</div>';
   }).join('');
 
   wrap.innerHTML =
     '<div class="qr-queue-card">' +
-      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
         '<div style="font-size:14px;font-weight:800;color:#92400E;">🔔 QR Generated — Waiting Admin Confirmation (' + qrList.length + ')</div>' +
       '</div>' +
-      '<p style="font-size:12px;color:#78350F;margin-top:4px;">Confirm karne par Maintenance status Paid hoga aur Monthly Collected Payment (Income) me entry automatically save hogi.</p>' +
+      '<p style="font-size:12px;color:#78350F;margin-top:4px;">Checkbox se 1 ya multiple QR select karke ek saath Confirm ya Cancel kar sakte hain.</p>' +
+      '<div class="qr-bulk-bar">' +
+        '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;font-weight:800;color:#92400E;">' +
+          '<input type="checkbox" class="bulk-chk" id="qrQueueSelectAll" onchange="toggleQrQueueAll(this)" /> Select All (' + qrList.length + ')' +
+        '</label>' +
+        '<select id="qrBulkMode" style="width:auto;padding:5px 8px;font-size:12px;font-weight:700;">' +
+          '<option value="UPI">Mode: UPI</option><option value="Cash">Mode: Cash</option><option value="Bank Transfer">Mode: Bank Transfer</option>' +
+        '</select>' +
+        '<input type="text" id="qrBulkNote" placeholder="Bulk note (optional)" style="flex:1;min-width:110px;padding:5px 8px;font-size:12px;"/>' +
+        '<button id="btnBulkQrConfirm" class="btn-confirm-qr" disabled onclick="bulkConfirmQrQueueUI(\'' + curMonth + '\',\'' + curYear + '\')">✅ Confirm Selected (0)</button>' +
+        '<button id="btnBulkQrCancel" class="btn-cancel-qr" disabled onclick="bulkCancelQrQueueUI(\'' + curMonth + '\',\'' + curYear + '\')">❌ Cancel Selected (0)</button>' +
+      '</div>' +
       itemsHtml +
     '</div>';
+}
+
+function toggleQrQueueAll(masterChk) {
+  var chks = document.querySelectorAll('.qr-q-chk');
+  for (var i = 0; i < chks.length; i++) chks[i].checked = !!masterChk.checked;
+  updateQrQueueSelectionUI();
+}
+
+function updateQrQueueSelectionUI() {
+  var chks = document.querySelectorAll('.qr-q-chk');
+  var sel = 0;
+  for (var i = 0; i < chks.length; i++) if (chks[i].checked) sel++;
+  var btnC = document.getElementById('btnBulkQrConfirm');
+  var btnX = document.getElementById('btnBulkQrCancel');
+  var master = document.getElementById('qrQueueSelectAll');
+  if (btnC) { btnC.textContent = '✅ Confirm Selected (' + sel + ')'; btnC.disabled = sel === 0; }
+  if (btnX) { btnX.textContent = '❌ Cancel Selected (' + sel + ')'; btnX.disabled = sel === 0; }
+  if (master) master.checked = (chks.length > 0 && sel === chks.length);
+}
+
+async function runBulkConfirmServer_(items, defaultMode, defaultRemark) {
+  try {
+    var res = await gsCall('bulkConfirmQrPayments', sessionToken, items, defaultMode, defaultRemark);
+    return res;
+  } catch(e) {
+    if (e && (e.code === 'MISSING_SERVER_FN' || String(e.message || '').indexOf('bulkConfirmQrPayments') >= 0)) {
+      var ok = 0;
+      for (var i = 0; i < items.length; i++) {
+        var it = items[i];
+        try {
+          var r = await gsCall('confirmQrPayment', sessionToken, {
+            paymentId: it.paymentId || '', flat: it.flat, amount: it.amount || 0,
+            month: it.month, year: it.year, paymentMode: it.paymentMode || defaultMode, remark: it.remark || defaultRemark
+          });
+          if (r && r.status === 'success') ok++;
+        } catch(e2) {
+          if (e2 && e2.code === 'MISSING_SERVER_FN') {
+            var fb = await gsCall('updateMaintenanceStatus', it.flat, it.month, it.year, 'Paid', it.paymentMode || defaultMode, it.remark || defaultRemark);
+            if (fb && fb.status === 'success') ok++;
+          }
+        }
+      }
+      return { status: ok > 0 ? 'success' : 'error', processed: ok, message: 'Processed ' + ok + ' / ' + items.length };
+    }
+    throw e;
+  }
+}
+
+async function runBulkCancelServer_(items) {
+  try {
+    var res = await gsCall('bulkCancelQrPayments', sessionToken, items);
+    return res;
+  } catch(e) {
+    if (e && (e.code === 'MISSING_SERVER_FN' || String(e.message || '').indexOf('bulkCancelQrPayments') >= 0)) {
+      var ok = 0;
+      for (var i = 0; i < items.length; i++) {
+        var it = items[i];
+        try {
+          var r = await gsCall('cancelQrPayment', sessionToken, { paymentId: it.paymentId || '', flat: it.flat, month: it.month, year: it.year });
+          if (r && r.status === 'success') ok++;
+        } catch(e2) {
+          if (e2 && e2.code === 'MISSING_SERVER_FN') {
+            var fb = await gsCall('updateMaintenanceStatus', it.flat, it.month, it.year, 'Pending');
+            if (fb && fb.status === 'success') ok++;
+          }
+        }
+      }
+      return { status: ok > 0 ? 'success' : 'error', processed: ok, message: 'Cancelled ' + ok + ' / ' + items.length };
+    }
+    throw e;
+  }
+}
+
+async function bulkConfirmQrQueueUI(month, year) {
+  var chks = document.querySelectorAll('.qr-q-chk:checked');
+  if (!chks.length) { alert('Pehle kam se kam 1 QR item select karein.'); return; }
+  var bulkMode = (document.getElementById('qrBulkMode') || {}).value || 'UPI';
+  var bulkNote = ((document.getElementById('qrBulkNote') || {}).value || '').trim();
+  var items = [], flatNames = [], totalAmt = 0;
+  for (var i = 0; i < chks.length; i++) {
+    var c = chks[i];
+    var pid = c.getAttribute('data-pid') || '';
+    var flat = c.getAttribute('data-flat') || '';
+    var amt = parseFloat(c.getAttribute('data-amt') || 0);
+    var mEl = document.getElementById('qrMode_' + pid);
+    var nEl = document.getElementById('qrNote_' + pid);
+    items.push({
+      paymentId: pid, flat: flat, amount: amt, month: month, year: year,
+      paymentMode: (mEl && mEl.value) ? mEl.value : bulkMode,
+      remark: (nEl && nEl.value.trim()) ? nEl.value.trim() : bulkNote
+    });
+    flatNames.push(flat);
+    totalAmt += amt;
+  }
+  if (!confirm('Confirm ' + items.length + ' selected QR payment(s)?\nFlats: ' + flatNames.join(', ') + '\nTotal: ₹' + totalAmt.toLocaleString('en-IN') + '\n\nSabhi Paid mark honge aur Monthly Collected Payment (Income) me save honge.')) return;
+  var btn = document.getElementById('btnBulkQrConfirm');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Confirming...'; }
+  try {
+    var res = await runBulkConfirmServer_(items, bulkMode, bulkNote);
+    if (res && res.status === 'success') {
+      alert('✅ ' + (res.message || ('Confirmed ' + items.length + ' payments!')));
+      loadMaintenance();
+    } else {
+      alert('❌ Bulk confirm error: ' + ((res && res.message) || 'Unknown error'));
+      updateQrQueueSelectionUI();
+    }
+  } catch(e) {
+    alert('❌ Server error: ' + (e && e.message ? e.message : e));
+    updateQrQueueSelectionUI();
+  }
+}
+
+async function bulkCancelQrQueueUI(month, year) {
+  var chks = document.querySelectorAll('.qr-q-chk:checked');
+  if (!chks.length) { alert('Pehle cancel karne ke liye QR item select karein.'); return; }
+  var items = [], flatNames = [];
+  for (var i = 0; i < chks.length; i++) {
+    var c = chks[i];
+    var pid = c.getAttribute('data-pid') || '';
+    var flat = c.getAttribute('data-flat') || '';
+    items.push({ paymentId: pid, flat: flat, month: month, year: year });
+    flatNames.push(flat);
+  }
+  if (!confirm('Cancel ' + items.length + ' selected QR request(s) and revert to Pending?\nFlats: ' + flatNames.join(', '))) return;
+  var btn = document.getElementById('btnBulkQrCancel');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Cancelling...'; }
+  try {
+    var res = await runBulkCancelServer_(items);
+    if (res && res.status === 'success') {
+      alert('✅ ' + (res.message || ('Cancelled ' + items.length + ' QR request(s)!')));
+      loadMaintenance();
+    } else {
+      alert('❌ Bulk cancel error: ' + ((res && res.message) || 'Unknown error'));
+      updateQrQueueSelectionUI();
+    }
+  } catch(e) {
+    alert('❌ Server error: ' + (e && e.message ? e.message : e));
+    updateQrQueueSelectionUI();
+  }
 }
 
 async function confirmQrPaymentUI(paymentId, flat, amount, month, year) {
@@ -3054,7 +3870,18 @@ async function confirmQrPaymentUI(paymentId, flat, amount, month, year) {
       alert('❌ Confirm failed: ' + ((res && res.message) || 'Unknown error'));
     }
   } catch(e) {
-    alert('❌ Server error: ' + e);
+    // Graceful fallback if Code.gs hasn't been re-deployed to New Version yet
+    if (e && e.code === 'MISSING_SERVER_FN') {
+      try {
+        var fb = await gsCall('updateMaintenanceStatus', flat, month, year, 'Paid', mode, remark);
+        if (fb && fb.status === 'success') {
+          alert('✅ Marked Paid & synced to Income!\n\nNote: Update Code.gs (V17) & Deploy → New version so QR status & Pending Charges also clear automatically.');
+          loadMaintenance();
+          return;
+        }
+      } catch(e2) {}
+    }
+    alert('❌ Server error: ' + (e && e.message ? e.message : e));
   }
 }
 
@@ -3068,7 +3895,128 @@ async function cancelQrPaymentUI(paymentId, flat, month, year) {
       alert('Cancel failed: ' + ((res && res.message) || 'Unknown error'));
     }
   } catch(e) {
-    alert('Error: ' + e);
+    if (e && e.code === 'MISSING_SERVER_FN') {
+      try {
+        var fb = await gsCall('updateMaintenanceStatus', flat, month, year, 'Pending');
+        if (fb && fb.status === 'success') {
+          alert('✅ Reverted to Pending! (Deploy V17 Code.gs New Version for full QR cancellation.)');
+          loadMaintenance();
+          return;
+        }
+      } catch(e2) {}
+    }
+    alert('Error: ' + (e && e.message ? e.message : e));
+  }
+}
+
+function toggleMaintTableAll(masterChk) {
+  var checked = !!masterChk.checked;
+  var chks = document.querySelectorAll('.maint-row-chk');
+  for (var i = 0; i < chks.length; i++) chks[i].checked = checked;
+  var tblAll = document.getElementById('maintTblSelectAll');
+  var barAll = document.getElementById('maintSelAllUnpaid');
+  var qrAll  = document.getElementById('maintSelQrOnly');
+  if (tblAll && tblAll !== masterChk) tblAll.checked = checked;
+  if (barAll && barAll !== masterChk) barAll.checked = checked;
+  if (qrAll && !checked) qrAll.checked = false;
+  updateMaintSelectionUI();
+}
+
+function selectMaintByStatus(masterChk, targetStatus) {
+  var checked = !!masterChk.checked;
+  var chks = document.querySelectorAll('.maint-row-chk');
+  for (var i = 0; i < chks.length; i++) {
+    if (chks[i].getAttribute('data-status') === targetStatus) {
+      chks[i].checked = checked;
+    } else if (checked) {
+      chks[i].checked = false;
+    }
+  }
+  updateMaintSelectionUI();
+}
+
+function updateMaintSelectionUI() {
+  var chks = document.querySelectorAll('.maint-row-chk');
+  var totalSel = 0, qrSel = 0, totalQr = 0;
+  for (var i = 0; i < chks.length; i++) {
+    var isQr = chks[i].getAttribute('data-status') === 'QR Generated';
+    if (isQr) totalQr++;
+    if (chks[i].checked) {
+      totalSel++;
+      if (isQr) qrSel++;
+    }
+  }
+  var btnC = document.getElementById('btnMaintBulkConfirm');
+  var btnX = document.getElementById('btnMaintBulkCancel');
+  if (btnC) { btnC.textContent = '✅ Confirm Selected (' + totalSel + ')'; btnC.disabled = totalSel === 0; }
+  if (btnX) { btnX.textContent = '❌ Cancel Selected QR (' + qrSel + ')'; btnX.disabled = qrSel === 0; }
+  var tblAll = document.getElementById('maintTblSelectAll');
+  var barAll = document.getElementById('maintSelAllUnpaid');
+  var qrAll  = document.getElementById('maintSelQrOnly');
+  if (tblAll) tblAll.checked = (chks.length > 0 && totalSel === chks.length);
+  if (barAll) barAll.checked = (chks.length > 0 && totalSel === chks.length);
+  if (qrAll)  qrAll.checked  = (totalQr > 0 && qrSel === totalQr && totalSel === qrSel);
+}
+
+async function bulkConfirmMaintTableUI(month, year) {
+  var chks = document.querySelectorAll('.maint-row-chk:checked');
+  if (!chks.length) { alert('Pehle table se kam se kam 1 Flat select karein.'); return; }
+  var mode = (document.getElementById('maintBulkMode') || {}).value || 'UPI';
+  var items = [], flatNames = [], totalAmt = 0;
+  for (var i = 0; i < chks.length; i++) {
+    var c = chks[i];
+    var flat = c.getAttribute('data-flat') || '';
+    var pid  = c.getAttribute('data-pid') || '';
+    var amt  = parseFloat(c.getAttribute('data-amt') || 0) || MAINT_RATE;
+    items.push({ paymentId: pid, flat: flat, amount: amt, month: month, year: year, paymentMode: mode, remark: 'Bulk Confirmed (' + mode + ')' });
+    flatNames.push(flat);
+    totalAmt += amt;
+  }
+  if (!confirm('Confirm payment for ' + items.length + ' selected flat(s)?\nFlats: ' + flatNames.join(', ') + '\nMode: ' + mode + ' · Est. Total: ₹' + totalAmt.toLocaleString('en-IN') + '\n\nSabhi Paid mark honge aur Monthly Collected Payment (Income) me save honge.')) return;
+  var btn = document.getElementById('btnMaintBulkConfirm');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Confirming...'; }
+  try {
+    var res = await runBulkConfirmServer_(items, mode, 'Bulk Confirmed (' + mode + ')');
+    if (res && res.status === 'success') {
+      alert('✅ ' + (res.message || ('Confirmed ' + items.length + ' flat(s)!')));
+      loadMaintenance();
+    } else {
+      alert('❌ Bulk confirm failed: ' + ((res && res.message) || 'Unknown error'));
+      updateMaintSelectionUI();
+    }
+  } catch(e) {
+    alert('❌ Server error: ' + (e && e.message ? e.message : e));
+    updateMaintSelectionUI();
+  }
+}
+
+async function bulkCancelMaintTableUI(month, year) {
+  var chks = document.querySelectorAll('.maint-row-chk:checked');
+  var items = [], flatNames = [];
+  for (var i = 0; i < chks.length; i++) {
+    var c = chks[i];
+    if (c.getAttribute('data-status') !== 'QR Generated') continue;
+    var flat = c.getAttribute('data-flat') || '';
+    var pid  = c.getAttribute('data-pid') || '';
+    items.push({ paymentId: pid, flat: flat, month: month, year: year });
+    flatNames.push(flat);
+  }
+  if (!items.length) { alert('Cancel karne ke liye kam se kam 1 "QR Generated" row select karein.'); return; }
+  if (!confirm('Cancel QR for ' + items.length + ' selected flat(s) and revert to Pending?\nFlats: ' + flatNames.join(', '))) return;
+  var btn = document.getElementById('btnMaintBulkCancel');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Cancelling...'; }
+  try {
+    var res = await runBulkCancelServer_(items);
+    if (res && res.status === 'success') {
+      alert('✅ ' + (res.message || ('Cancelled ' + items.length + ' QR request(s)!')));
+      loadMaintenance();
+    } else {
+      alert('❌ Bulk cancel failed: ' + ((res && res.message) || 'Unknown error'));
+      updateMaintSelectionUI();
+    }
+  } catch(e) {
+    alert('❌ Server error: ' + (e && e.message ? e.message : e));
+    updateMaintSelectionUI();
   }
 }
 
@@ -3076,6 +4024,31 @@ function maintStatusRank_(st) {
   if (st === 'Paid') return 1;
   if (st === 'QR Generated') return 2;
   return 3;
+}
+
+async function sendMaintNotifUI(btn, flat, name, mobile, amount, monthLabel, remark) {
+  var origTxt = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Sending...'; }
+  try {
+    var msg = 'Namaste ' + (name || flat) + ' (' + flat + '), ' + (monthLabel || '') + ' ka Maintenance due hai: ' + (remark || ('₹' + amount)) + '. Kripya App se UPI QR generate karke pay karein.';
+    var res = await gsCall('sendMaintenanceNotification', sessionToken, {
+      flat: flat, name: name, mobile: mobile, amount: amount, monthLabel: monthLabel,
+      title: 'Maintenance Due Reminder — ' + flat,
+      message: msg
+    });
+    if (res && res.status === 'success') {
+      if (btn) { btn.textContent = '✅ Notified'; btn.style.background = '#059669'; }
+      var mobInfo = res.targetMobile ? ('📱 Registered Mobile: ' + res.targetMobile) : '⚠️ Mobile no not saved yet (App Flat alert queued)';
+      alert('✅ App Notification sent for ' + flat + '!\n' + mobInfo + (res.emailed ? '\n📧 Email reminder also sent!' : ''));
+      setTimeout(function() { if (btn) { btn.disabled = false; btn.textContent = origTxt; btn.style.background = ''; } }, 3000);
+    } else {
+      alert('❌ Failed: ' + ((res && res.message) || 'Unknown error'));
+      if (btn) { btn.disabled = false; btn.textContent = origTxt; }
+    }
+  } catch(e) {
+    alert('❌ Error: ' + (e && e.message ? e.message : e));
+    if (btn) { btn.disabled = false; btn.textContent = origTxt; }
+  }
 }
 
 function getFilteredSortedMaint_(allFlats) {
@@ -3178,12 +4151,24 @@ function renderMaintBlock(rows, month, year) {
       var mob = (f.tenantMobile || f.ownerMobile || '').replace(/\D/g, '');
       var waNum = mob.length === 10 ? ('91' + mob) : mob;
       var waMsg = 'Namaste ' + f.ownerName + ' (' + f.flat + '), Kala Residency ' + monthName + ' Maintenance due: ' + f.autoRemark + '. Please pay via Kala Residency UPI Portal.';
-      if (waNum) {
-        actionExtra = '<div style="margin-top:5px;"><a class="btn-wa-rem" target="_blank" rel="noopener" href="https://wa.me/' + waNum + '?text=' + encodeURIComponent(waMsg) + '">💬 WA Reminder</a></div>';
-      }
+      actionExtra = '<div style="margin-top:5px;display:flex;gap:5px;flex-wrap:wrap;align-items:center;">' +
+        (waNum ? '<a class="btn-wa-rem" target="_blank" rel="noopener" href="https://wa.me/' + waNum + '?text=' + encodeURIComponent(waMsg) + '">💬 WA Reminder</a>' : '') +
+        '<button type="button" class="btn-notif-rem" onclick="sendMaintNotifUI(this,\'' + escapeHtml(f.flat) + '\',\'' + escapeHtml(f.ownerName) + '\',\'' + escapeHtml(mob) + '\',' + (f.pendingAmount || MAINT_RATE) + ',\'' + escapeHtml(monthName) + '\',\'' + escapeHtml(f.autoRemark) + '\')">🔔 Send Notification</button>' +
+      '</div>';
+    }
+
+    var chkCell = '';
+    if (isPaid) {
+      chkCell = '<td style="text-align:center;width:36px;color:#059669;font-weight:800;" title="Already Paid">✓</td>';
+    } else {
+      var chkAmt = isQR ? (f.qrAmount || f.pendingAmount || MAINT_RATE) : MAINT_RATE;
+      chkCell = '<td style="text-align:center;width:36px;">' +
+        '<input type="checkbox" class="bulk-chk maint-row-chk" data-flat="' + escapeHtml(f.flat) + '" data-status="' + escapeHtml(f.status) + '" data-pid="' + escapeHtml(f.qrPaymentId || '') + '" data-amt="' + chkAmt + '" onchange="updateMaintSelectionUI()" />' +
+      '</td>';
     }
 
     return '<tr class="'+rowClass+'" id="mrow_'+month+'_'+year+'_'+fk+'">'+
+      chkCell+
       '<td><b>'+escapeHtml(f.ownerName)+'</b></td>'+
       '<td style="white-space:nowrap;"><b>'+escapeHtml(f.flat)+'</b></td>'+
       '<td>'+
@@ -3220,9 +4205,23 @@ function renderMaintBlock(rows, month, year) {
         '<button class="maint-dl-btn" style="margin:0;background:linear-gradient(135deg,#059669,#10B981);color:#fff;border-color:#047857;" onclick="downloadMaintPDF(\''+monthName+'\',allFlatsCached_'+month+'_'+year+')">📄 Download A4 PDF</button>'+
       '</div>'+
       '<div class="mfilter-bar">' + filterBtns + '</div>'+
+      '<div class="maint-bulk-bar" id="maintBulkBar">'+
+        '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;font-weight:800;color:#92400E;">'+
+          '<input type="checkbox" class="bulk-chk" id="maintSelQrOnly" onchange="selectMaintByStatus(this,\'QR Generated\')" /> All QR ('+qrCount+')'+
+        '</label>'+
+        '<label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;font-weight:800;color:#7F1D1D;">'+
+          '<input type="checkbox" class="bulk-chk" id="maintSelAllUnpaid" onchange="toggleMaintTableAll(this)" /> All Unpaid ('+pendCount+')'+
+        '</label>'+
+        '<select id="maintBulkMode" style="width:auto;padding:5px 8px;font-size:12px;font-weight:700;">'+
+          '<option value="UPI">Mode: UPI</option><option value="Cash">Mode: Cash</option><option value="Bank Transfer">Mode: Bank Transfer</option>'+
+        '</select>'+
+        '<button id="btnMaintBulkConfirm" class="btn-confirm-qr" disabled onclick="bulkConfirmMaintTableUI(\''+month+'\',\''+year+'\')">✅ Confirm Selected (0)</button>'+
+        '<button id="btnMaintBulkCancel" class="btn-cancel-qr" disabled onclick="bulkCancelMaintTableUI(\''+month+'\',\''+year+'\')">❌ Cancel Selected QR (0)</button>'+
+      '</div>'+
       '<div style="overflow-x:auto;">'+
         '<table class="maint-tbl">'+
           '<thead><tr>'+
+            '<th style="text-align:center;width:36px;"><input type="checkbox" class="bulk-chk" id="maintTblSelectAll" title="Select all visible QR/Pending" onchange="toggleMaintTableAll(this)" /></th>'+
             '<th class="sortable" onclick="toggleMaintSort(\'owner\',\''+month+'\',\''+year+'\')">FLAT OWNER NAME ⇅</th>'+
             '<th class="sortable" onclick="toggleMaintSort(\'flat\',\''+month+'\',\''+year+'\')">FLAT NO ⇅</th>'+
             '<th class="sortable" onclick="toggleMaintSort(\'status\',\''+month+'\',\''+year+'\')">PAYMENT STATUS ⇅</th>'+

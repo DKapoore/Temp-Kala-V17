@@ -4,7 +4,7 @@
 // and is never touched by this service worker — that's the browser's
 // normal cross-origin isolation, so no special handling is needed for it.
 
-const CACHE_NAME = 'kr-shell-v1'; // bump this on every shell update to bust old caches
+const CACHE_NAME = 'kr-shell-v2'; // bump this on every shell update to bust old caches
 const SHELL_ASSETS = [
   './',
   './index.html',

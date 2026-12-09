@@ -660,6 +660,24 @@ function removeMaintFromIncome(flat, mStr, yStr) {
 // WEB APP ENTRY POINT
 // ============================================================
 function doGet(e) {
+  var action = (e && e.parameter && e.parameter.action) ? e.parameter.action : '';
+  if (action === 'getNotifications') {
+    var nFlat = (e.parameter.flat || '').toString();
+    var nMob  = (e.parameter.mobile || '').toString();
+    return ContentService.createTextOutput(JSON.stringify(getResidentNotifications(nFlat, nMob)))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+  if (action === 'markNotificationRead') {
+    var nId   = (e.parameter.id || '').toString();
+    var rFlat = (e.parameter.flat || '').toString();
+    return ContentService.createTextOutput(JSON.stringify(markNotificationRead(nId, rFlat)))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+  if (action === 'getPublicSettings') {
+    return ContentService.createTextOutput(JSON.stringify(getPublicAppSettings()))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+
   var page = (e && e.parameter && e.parameter.page) ? e.parameter.page : 'index';
   var resource = (e && e.parameter && e.parameter.resource) ? e.parameter.resource : null;
   
@@ -811,8 +829,9 @@ function sendPasswordResetOtp() {
       'If you did not request this, please ignore.\n\n' +
       'Kala Residency Society Management System';
 
-    MailApp.sendEmail(RECOVERY_EMAIL, subject, body);
-    return { status: 'success', email: maskEmail(RECOVERY_EMAIL) };
+    var recEmail = (getAppSettings_().recoveryEmail || RECOVERY_EMAIL).trim();
+    MailApp.sendEmail(recEmail, subject, body);
+    return { status: 'success', email: maskEmail(recEmail) };
   } catch(e) {
     Logger.log('sendPasswordResetOtp: ' + e);
     return { status: 'error', message: 'Email send failed: ' + e.toString() };
@@ -849,6 +868,125 @@ function maskEmail(email) {
 }
 
 // ============================================================
+// ADMIN PROFILE & UPI QR SETTINGS (PropertiesService)
+// ============================================================
+function getAppSettings_() {
+  var props = PropertiesService.getScriptProperties();
+  var defaults = {
+    adminUsername    : props.getProperty('adminUsername') || 'admin',
+    adminName        : 'Devendra Kapoore',
+    adminDesignation : 'Secretary / Admin',
+    adminMobile      : '9766893279',
+    recoveryEmail    : RECOVERY_EMAIL,
+    societyName      : 'Kala Residency',
+    upiId            : '9766893279@kotak811',
+    upiPayeeName     : 'DEVENDRA KAPOORE',
+    maintenanceRate  : CONFIG.MAINTENANCE_RATE,
+    adminWhatsapp    : '919766893279'
+  };
+  try {
+    var raw = props.getProperty('appSettingsJson');
+    if (raw) {
+      var parsed = JSON.parse(raw);
+      Object.keys(parsed).forEach(function(k) {
+        if (parsed[k] !== undefined && parsed[k] !== null && parsed[k] !== '') {
+          defaults[k] = parsed[k];
+        }
+      });
+    }
+  } catch(e) {}
+  defaults.adminUsername = props.getProperty('adminUsername') || defaults.adminUsername || 'admin';
+  defaults.maintenanceRate = parseFloat(defaults.maintenanceRate) || CONFIG.MAINTENANCE_RATE;
+  return defaults;
+}
+
+function getPublicAppSettings() {
+  try {
+    var s = getAppSettings_();
+    return {
+      status          : 'success',
+      upiId           : s.upiId,
+      upiPayeeName    : s.upiPayeeName,
+      maintenanceRate : s.maintenanceRate,
+      adminWhatsapp   : s.adminWhatsapp,
+      societyName     : s.societyName,
+      adminName       : s.adminName,
+      adminDesignation: s.adminDesignation
+    };
+  } catch(e) {
+    return { status: 'error', message: e.toString() };
+  }
+}
+
+function getAdminProfileSettings(token) {
+  try {
+    if (!isAdminAuthed_(token)) return { status: 'error', message: 'Not authenticated.' };
+    return { status: 'success', data: getAppSettings_() };
+  } catch(e) {
+    return { status: 'error', message: e.toString() };
+  }
+}
+
+function saveAdminProfileSettings(token, payload) {
+  try {
+    if (!isAdminAuthed_(token)) return { status: 'error', message: 'Not authenticated.' };
+    payload = payload || {};
+    var props = PropertiesService.getScriptProperties();
+    var cur = getAppSettings_();
+
+    if (payload.upiId !== undefined) {
+      var upi = payload.upiId.toString().trim();
+      if (!upi || upi.indexOf('@') < 1 || /\s/.test(upi)) {
+        return { status: 'error', message: 'Valid UPI ID required (e.g. name@bank).' };
+      }
+      cur.upiId = upi;
+    }
+    if (payload.upiPayeeName !== undefined && payload.upiPayeeName.toString().trim()) {
+      cur.upiPayeeName = payload.upiPayeeName.toString().trim();
+    }
+    if (payload.maintenanceRate !== undefined && payload.maintenanceRate !== '') {
+      var rate = parseFloat(payload.maintenanceRate);
+      if (isNaN(rate) || rate <= 0) return { status: 'error', message: 'Maintenance rate must be greater than 0.' };
+      cur.maintenanceRate = rate;
+    }
+    if (payload.adminWhatsapp !== undefined && payload.adminWhatsapp.toString().trim()) {
+      var wa = payload.adminWhatsapp.toString().replace(/\D/g, '');
+      if (wa.length === 10) wa = '91' + wa;
+      cur.adminWhatsapp = wa;
+    }
+    if (payload.adminName !== undefined && payload.adminName.toString().trim()) {
+      cur.adminName = payload.adminName.toString().trim();
+    }
+    if (payload.adminDesignation !== undefined && payload.adminDesignation.toString().trim()) {
+      cur.adminDesignation = payload.adminDesignation.toString().trim();
+    }
+    if (payload.adminMobile !== undefined && payload.adminMobile.toString().trim()) {
+      cur.adminMobile = payload.adminMobile.toString().trim();
+    }
+    if (payload.societyName !== undefined && payload.societyName.toString().trim()) {
+      cur.societyName = payload.societyName.toString().trim();
+    }
+    if (payload.recoveryEmail !== undefined && payload.recoveryEmail.toString().trim()) {
+      var em = payload.recoveryEmail.toString().trim();
+      if (em.indexOf('@') < 1) return { status: 'error', message: 'Enter valid Recovery Email.' };
+      cur.recoveryEmail = em;
+    }
+    if (payload.adminUsername !== undefined && payload.adminUsername.toString().trim()) {
+      var uname = payload.adminUsername.toString().trim();
+      if (uname.length < 3) return { status: 'error', message: 'Admin username must be at least 3 characters.' };
+      cur.adminUsername = uname;
+      props.setProperty('adminUsername', uname);
+    }
+
+    props.setProperty('appSettingsJson', JSON.stringify(cur));
+    return { status: 'success', data: cur };
+  } catch(e) {
+    Logger.log('saveAdminProfileSettings: ' + e);
+    return { status: 'error', message: e.toString() };
+  }
+}
+
+// ============================================================
 // INCOME ENTRY — SAVE
 // ============================================================
 function saveIncomeEntry(entry) {
@@ -882,8 +1020,48 @@ function getFlatsList() {
 
 // ============================================================
 // FLAT / OWNER PROFILES
-// Sheet columns: Flat | OwnerName | OwnerMobile | TenantPresent | TenantName | TenantMobile | Email | LastUpdated
+// Sheet columns: Flat | OwnerName | OwnerMobile | TenantPresent | TenantName | TenantMobile | Email | LastUpdated | AadhaarFrontURL | AadhaarBackURL | FamilyMembersJSON | AppSource | RegisteredMobile
 // ============================================================
+var FLAT_PROFILE_HEADERS = ['Flat','OwnerName','OwnerMobile','TenantPresent','TenantName','TenantMobile','Email','LastUpdated','AadhaarFrontURL','AadhaarBackURL','FamilyMembersJSON','AppSource','RegisteredMobile'];
+
+function ensureFlatProfileHeaders_(sheet) {
+  ensureHeaders(sheet, FLAT_PROFILE_HEADERS);
+  if (sheet.getLastRow() >= 1 && sheet.getLastColumn() < FLAT_PROFILE_HEADERS.length) {
+    var startCol = sheet.getLastColumn() + 1;
+    var extra = FLAT_PROFILE_HEADERS.slice(startCol - 1);
+    if (extra.length) {
+      sheet.getRange(1, startCol, 1, extra.length)
+        .setValues([extra])
+        .setFontWeight('bold')
+        .setBackground('#4338CA')
+        .setFontColor('#ffffff');
+    }
+  }
+}
+
+function uploadTenantDocToDrive_(flat, sideLabel, fileObj) {
+  if (!fileObj || !fileObj.base64) return '';
+  var root = getDriveFolder(CONFIG.DRIVE_ROOT, null);
+  var tFolder = getDriveFolder('TenantDocs', root);
+  var fFolder = getDriveFolder(flat.replace(/[^A-Za-z0-9_-]/g, '_'), tFolder);
+  var mime = fileObj.mimeType || 'image/jpeg';
+  var ext = (mime.indexOf('png') >= 0) ? 'png' : 'jpg';
+  var fname = (fileObj.fileName || (flat.replace(/\s+/g,'_') + '_Aadhaar_' + sideLabel + '_' + new Date().getTime() + '.' + ext));
+  var blob = Utilities.newBlob(Utilities.base64Decode(fileObj.base64), mime, fname);
+  var file = fFolder.createFile(blob);
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  return file.getUrl();
+}
+
+function parseFamilyJson_(raw) {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw;
+  try {
+    var arr = JSON.parse(raw.toString());
+    return Array.isArray(arr) ? arr : [];
+  } catch(e) { return []; }
+}
+
 function getFlatProfilesSheet() {
   return getOrCreateSheet('FlatProfiles');
 }
@@ -891,23 +1069,33 @@ function getFlatProfilesSheet() {
 function getFlatProfiles() {
   try {
     var sheet = getFlatProfilesSheet();
-    ensureHeaders(sheet, ['Flat','OwnerName','OwnerMobile','TenantPresent','TenantName','TenantMobile','Email','LastUpdated']);
+    ensureFlatProfileHeaders_(sheet);
     var tz = Session.getScriptTimeZone();
     var savedByFlat = {};
     if (sheet.getLastRow() > 1) {
-      var vals = sheet.getRange(2, 1, sheet.getLastRow()-1, 8).getValues();
+      var numCols = Math.max(8, Math.min(13, sheet.getLastColumn()));
+      var vals = sheet.getRange(2, 1, sheet.getLastRow()-1, numCols).getValues();
       vals.forEach(function(row) {
         if (!row[0]) return;
         var fKey = row[0].toString().trim();
+        var tPresent = (row[3] === true || String(row[3]).trim().toLowerCase() === 'yes');
+        var oMob = (row[2] || '').toString().trim();
+        var tMob = (row[5] || '').toString().trim();
+        var regMob = (numCols >= 13 && row[12]) ? row[12].toString().trim() : (tPresent && tMob ? tMob : (oMob || tMob));
         savedByFlat[fKey] = {
           flat: fKey,
           ownerName: (row[1] || '').toString().trim(),
-          ownerMobile: (row[2] || '').toString().trim(),
-          tenantPresent: (row[3] === true || String(row[3]).trim().toLowerCase() === 'yes'),
+          ownerMobile: oMob,
+          tenantPresent: tPresent,
           tenantName: (row[4] || '').toString().trim(),
-          tenantMobile: (row[5] || '').toString().trim(),
+          tenantMobile: tMob,
           email: (row[6] || '').toString().trim(),
           lastUpdated: fmtCellDate_(row[7], tz, 'dd/MM/yyyy HH:mm:ss'),
+          aadhaarFrontUrl: numCols >= 9 ? (row[8] || '').toString().trim() : '',
+          aadhaarBackUrl: numCols >= 10 ? (row[9] || '').toString().trim() : '',
+          familyMembers: numCols >= 11 ? parseFamilyJson_(row[10]) : [],
+          appSource: numCols >= 12 ? (row[11] || '').toString().trim() : '',
+          registeredMobile: regMob,
           saved: true
         };
       });
@@ -924,10 +1112,15 @@ function getFlatProfiles() {
         tenantMobile: '',
         email: '',
         lastUpdated: '',
+        aadhaarFrontUrl: '',
+        aadhaarBackUrl: '',
+        familyMembers: [],
+        appSource: '',
+        registeredMobile: '',
         saved: false
       };
     });
-    // Include any non-standard flats if added in sheet
+    // Include any non-standard flats/shops if added in sheet
     Object.keys(savedByFlat).forEach(function(k) {
       if (ALL_FLATS.indexOf(k) === -1) data.push(savedByFlat[k]);
     });
@@ -940,43 +1133,126 @@ function getFlatProfiles() {
 
 function saveFlatProfile(profile) {
   try {
+    profile = profile || {};
     var flat = (profile.flat || '').toString().trim();
     if (!flat) return { status: 'error', message: 'Flat is required' };
 
     var sheet = getFlatProfilesSheet();
-    ensureHeaders(sheet, ['Flat','OwnerName','OwnerMobile','TenantPresent','TenantName','TenantMobile','Email','LastUpdated']);
+    ensureFlatProfileHeaders_(sheet);
     var tz  = Session.getScriptTimeZone();
     var now = Utilities.formatDate(new Date(), tz, 'dd/MM/yyyy HH:mm:ss');
     var tenantPresent = !!profile.tenantPresent;
 
-    var rowData = [
-      flat,
-      profile.ownerName || '',
-      profile.ownerMobile || '',
-      tenantPresent ? 'Yes' : 'No',
-      tenantPresent ? (profile.tenantName   || '') : '',
-      tenantPresent ? (profile.tenantMobile || '') : '',
-      profile.email || '',
-      now
-    ];
-
-    var found = false;
+    // Look up existing row so we never drop existing Aadhaar URLs unless replaced
+    var existingRowIdx = -1;
+    var exFront = '', exBack = '', exAppSrc = '';
     if (sheet.getLastRow() > 1) {
-      var vals = sheet.getRange(2, 1, sheet.getLastRow()-1, 1).getValues();
+      var readCols = Math.max(8, Math.min(13, sheet.getLastColumn()));
+      var vals = sheet.getRange(2, 1, sheet.getLastRow()-1, readCols).getValues();
       for (var i = 0; i < vals.length; i++) {
         if (vals[i][0].toString().trim() === flat) {
-          sheet.getRange(i+2, 1, 1, 8).setValues([rowData]);
-          found = true;
+          existingRowIdx = i + 2;
+          if (readCols >= 9)  exFront  = (vals[i][8]  || '').toString().trim();
+          if (readCols >= 10) exBack   = (vals[i][9]  || '').toString().trim();
+          if (readCols >= 12) exAppSrc = (vals[i][11] || '').toString().trim();
           break;
         }
       }
     }
-    if (!found) sheet.appendRow(rowData);
 
-    return { status: 'success' };
+    var frontUrl = (profile.aadhaarFrontUrl !== undefined) ? (profile.aadhaarFrontUrl || '').toString().trim() : exFront;
+    var backUrl  = (profile.aadhaarBackUrl  !== undefined) ? (profile.aadhaarBackUrl  || '').toString().trim() : exBack;
+    if (profile.aadhaarFrontFile && profile.aadhaarFrontFile.base64) {
+      frontUrl = uploadTenantDocToDrive_(flat, 'Front', profile.aadhaarFrontFile);
+    }
+    if (profile.aadhaarBackFile && profile.aadhaarBackFile.base64) {
+      backUrl = uploadTenantDocToDrive_(flat, 'Back', profile.aadhaarBackFile);
+    }
+
+    var famList = Array.isArray(profile.familyMembers) ? profile.familyMembers : parseFamilyJson_(profile.familyMembers);
+    famList = famList.filter(function(m) { return m && (m.name || '').toString().trim(); });
+    var famJson = famList.length ? JSON.stringify(famList) : '';
+
+    var oMob = (profile.ownerMobile || '').toString().trim();
+    var tMob = tenantPresent ? (profile.tenantMobile || '').toString().trim() : '';
+    var regMob = (profile.registeredMobile || '').toString().trim() || (tenantPresent && tMob ? tMob : (oMob || tMob));
+    var appSrc = (profile.appSource || exAppSrc || 'Admin').toString().trim();
+
+    var rowData = [
+      flat,
+      profile.ownerName || '',
+      oMob,
+      tenantPresent ? 'Yes' : 'No',
+      tenantPresent ? (profile.tenantName || '') : '',
+      tMob,
+      profile.email || '',
+      now,
+      tenantPresent ? frontUrl : (frontUrl || ''),
+      tenantPresent ? backUrl  : (backUrl  || ''),
+      famJson,
+      appSrc,
+      regMob
+    ];
+
+    if (existingRowIdx > 0) {
+      sheet.getRange(existingRowIdx, 1, 1, 13).setValues([rowData]);
+    } else {
+      sheet.appendRow(rowData);
+    }
+
+    return {
+      status: 'success',
+      aadhaarFrontUrl: frontUrl,
+      aadhaarBackUrl: backUrl,
+      familyMembers: famList,
+      registeredMobile: regMob
+    };
   } catch(e) {
     Logger.log('saveFlatProfile: ' + e);
     return { status: 'error', message: e.toString() };
+  }
+}
+
+function extractDriveFileId_(url) {
+  if (!url) return '';
+  var s = url.toString().trim();
+  var m1 = s.match(/\/d\/([a-zA-Z0-9_-]+)/);
+  if (m1 && m1[1]) return m1[1];
+  var m2 = s.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  return (m2 && m2[1]) ? m2[1] : '';
+}
+
+function readDriveImageAsDataUrl_(url) {
+  try {
+    var fid = extractDriveFileId_(url);
+    if (!fid) return '';
+    var file = DriveApp.getFileById(fid);
+    var blob = file.getBlob();
+    var mime = blob.getContentType() || 'image/jpeg';
+    return 'data:' + mime + ';base64,' + Utilities.base64Encode(blob.getBytes());
+  } catch(e) {
+    Logger.log('readDriveImageAsDataUrl_: ' + e);
+    return '';
+  }
+}
+
+function getTenantAadhaarImagesBase64(token, flat) {
+  try {
+    if (!isAdminAuthed_(token)) return { status: 'error', message: 'Not authenticated.' };
+    flat = (flat || '').toString().trim();
+    if (!flat) return { status: 'error', message: 'Flat is required.' };
+    var profMap = getFlatProfilesMap();
+    var p = profMap[flat];
+    if (!p) return { status: 'success', frontDataUrl: '', backDataUrl: '' };
+    return {
+      status: 'success',
+      flat: flat,
+      frontDataUrl: readDriveImageAsDataUrl_(p.aadhaarFrontUrl),
+      backDataUrl: readDriveImageAsDataUrl_(p.aadhaarBackUrl)
+    };
+  } catch(e) {
+    Logger.log('getTenantAadhaarImagesBase64: ' + e);
+    return { status: 'error', message: e.toString(), frontDataUrl: '', backDataUrl: '' };
   }
 }
 
@@ -1843,6 +2119,75 @@ function cancelQrPayment(token, payload) {
   }
 }
 
+function bulkConfirmQrPayments(token, items, defaultMode, defaultRemark) {
+  try {
+    if (!isAdminAuthed_(token)) return { status: 'error', message: 'Not authenticated. Please login again.' };
+    if (!items || !items.length) return { status: 'error', message: 'No items selected.' };
+    var processed = 0, skipped = 0, errors = [];
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i] || {};
+      var res = confirmQrPayment(token, {
+        paymentId: it.paymentId || '',
+        flat: it.flat || '',
+        amount: it.amount || 0,
+        month: it.month || '',
+        year: it.year || '',
+        paymentMode: it.paymentMode || defaultMode || 'UPI',
+        remark: (it.remark !== undefined && it.remark !== null && it.remark !== '') ? it.remark : (defaultRemark || 'Bulk Confirmed')
+      });
+      if (res && res.status === 'success') {
+        if (res.alreadyConfirmed) skipped++;
+        else processed++;
+      } else {
+        errors.push((it.flat || it.paymentId || ('#' + (i + 1))) + ': ' + (res && res.message ? res.message : 'Failed'));
+      }
+    }
+    SpreadsheetApp.flush();
+    return {
+      status: errors.length && processed === 0 ? 'error' : 'success',
+      processed: processed,
+      skipped: skipped,
+      errors: errors,
+      message: errors.length ? ('Processed ' + processed + ', Errors: ' + errors.join('; ')) : ('Bulk confirmed ' + processed + ' payment(s)')
+    };
+  } catch(e) {
+    Logger.log('bulkConfirmQrPayments: ' + e);
+    return { status: 'error', message: e.toString() };
+  }
+}
+
+function bulkCancelQrPayments(token, items) {
+  try {
+    if (!isAdminAuthed_(token)) return { status: 'error', message: 'Not authenticated. Please login again.' };
+    if (!items || !items.length) return { status: 'error', message: 'No items selected.' };
+    var processed = 0, errors = [];
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i] || {};
+      var res = cancelQrPayment(token, {
+        paymentId: it.paymentId || '',
+        flat: it.flat || '',
+        month: it.month || '',
+        year: it.year || ''
+      });
+      if (res && res.status === 'success') {
+        processed++;
+      } else {
+        errors.push((it.flat || it.paymentId || ('#' + (i + 1))) + ': ' + (res && res.message ? res.message : 'Failed'));
+      }
+    }
+    SpreadsheetApp.flush();
+    return {
+      status: errors.length && processed === 0 ? 'error' : 'success',
+      processed: processed,
+      errors: errors,
+      message: errors.length ? ('Cancelled ' + processed + ', Errors: ' + errors.join('; ')) : ('Bulk cancelled ' + processed + ' QR payment(s)')
+    };
+  } catch(e) {
+    Logger.log('bulkCancelQrPayments: ' + e);
+    return { status: 'error', message: e.toString() };
+  }
+}
+
 // ============================================================
 // VISITOR TRACKING
 // ============================================================
@@ -2256,7 +2601,7 @@ function getNoticesData() {
       });
     }
     list.reverse();
-    var nextNum = String(maxSeq + 1).padStart(3, '0');
+    var nextNum = ('000' + (maxSeq + 1)).slice(-3);
     return {
       status: 'success',
       nextNoticeNo: 'KR/' + yr + '/' + nextNum,
@@ -2309,6 +2654,214 @@ function deleteNoticeEntry(token, id) {
       }
     }
     return { status: 'error', message: 'Notice not found.' };
+  } catch(e) {
+    return { status: 'error', message: e.toString() };
+  }
+}
+
+// ============================================================
+// RESIDENT APP FIRST-RUN PROFILE AUTO-SYNC & NOTIFICATIONS
+// ============================================================
+function registerResidentAppProfile(payload) {
+  try {
+    payload = payload || {};
+    var flat = (payload.flat || '').toString().trim();
+    var occupancy = (payload.occupancyType || 'Owner').toString().trim();
+    var isTenant = (occupancy.toLowerCase() === 'tenant' || !!payload.tenantPresent);
+
+    var ownerName = (payload.ownerName || (!isTenant ? payload.name : '') || '').toString().trim();
+    var ownerMobile = (payload.ownerMobile || (!isTenant ? payload.mobile : '') || '').toString().replace(/\D/g, '').slice(-10);
+    var tenantName = isTenant ? (payload.tenantName || payload.name || '').toString().trim() : '';
+    var tenantMobile = isTenant ? (payload.tenantMobile || payload.mobile || '').toString().replace(/\D/g, '').slice(-10) : '';
+
+    var activeName = isTenant ? tenantName : ownerName;
+    var activeMobile = isTenant ? (tenantMobile || ownerMobile) : ownerMobile;
+
+    if (!flat) return { status: 'error', message: 'Flat / Shop selection is required.' };
+    if (!ownerName) return { status: 'error', message: 'Owner Name is required.' };
+    if (!activeMobile || activeMobile.length < 10) return { status: 'error', message: 'Valid 10-digit mobile number is required.' };
+    if (isTenant && !tenantName) return { status: 'error', message: 'Tenant Full Name is required.' };
+
+    var profMap = getFlatProfilesMap();
+    var existing = profMap[flat] || {};
+
+    var profilePayload = {
+      flat: flat,
+      ownerName: ownerName || existing.ownerName || FLAT_NAMES_MAP[flat] || '',
+      ownerMobile: ownerMobile || existing.ownerMobile || '',
+      tenantPresent: isTenant,
+      tenantName: tenantName,
+      tenantMobile: tenantMobile,
+      email: (payload.email || existing.email || '').toString().trim(),
+      aadhaarFrontFile: payload.aadhaarFrontFile || null,
+      aadhaarBackFile: payload.aadhaarBackFile || null,
+      aadhaarFrontUrl: payload.aadhaarFrontUrl !== undefined ? payload.aadhaarFrontUrl : (existing.aadhaarFrontUrl || ''),
+      aadhaarBackUrl: payload.aadhaarBackUrl !== undefined ? payload.aadhaarBackUrl : (existing.aadhaarBackUrl || ''),
+      familyMembers: Array.isArray(payload.familyMembers) ? payload.familyMembers : (existing.familyMembers || []),
+      appSource: (payload.appSource || 'Resident App').toString().trim(),
+      registeredMobile: activeMobile
+    };
+
+    var saved = saveFlatProfile(profilePayload);
+    if (!saved || saved.status !== 'success') return saved || { status: 'error', message: 'Save failed.' };
+
+    var regSheet = getOrCreateSheet('AppRegistrations');
+    ensureHeaders(regSheet, ['Flat','Name','Mobile','Occupancy','AppSource','FirstRegisteredAt','LastSyncedAt']);
+    var tz = Session.getScriptTimeZone();
+    var nowStr = Utilities.formatDate(new Date(), tz, 'dd/MM/yyyy HH:mm:ss');
+    var updated = false;
+    if (regSheet.getLastRow() > 1) {
+      var rVals = regSheet.getRange(2, 1, regSheet.getLastRow()-1, 3).getValues();
+      for (var i = 0; i < rVals.length; i++) {
+        if (rVals[i][0].toString().trim() === flat && rVals[i][2].toString().trim() === activeMobile) {
+          regSheet.getRange(i + 2, 2, 1, 4).setValues([[activeName, activeMobile, isTenant ? 'Tenant' : 'Owner', profilePayload.appSource]]);
+          regSheet.getRange(i + 2, 7).setValue(nowStr);
+          updated = true;
+          break;
+        }
+      }
+    }
+    if (!updated) {
+      regSheet.appendRow([flat, activeName, activeMobile, isTenant ? 'Tenant' : 'Owner', profilePayload.appSource, nowStr, nowStr]);
+    }
+
+    return {
+      status: 'success',
+      profile: {
+        flat: flat,
+        name: activeName,
+        mobile: activeMobile,
+        ownerName: profilePayload.ownerName,
+        ownerMobile: profilePayload.ownerMobile,
+        tenantName: tenantName,
+        tenantMobile: tenantMobile,
+        occupancyType: isTenant ? 'Tenant' : 'Owner',
+        email: profilePayload.email,
+        aadhaarFrontUrl: saved.aadhaarFrontUrl || '',
+        aadhaarBackUrl: saved.aadhaarBackUrl || '',
+        familyMembers: saved.familyMembers || []
+      }
+    };
+  } catch(e) {
+    Logger.log('registerResidentAppProfile: ' + e);
+    return { status: 'error', message: e.toString() };
+  }
+}
+
+function getNotificationsSheet_() {
+  var sheet = getOrCreateSheet('Notifications');
+  ensureHeaders(sheet, ['ID','Flat','TargetMobile','TargetName','Title','Message','Amount','MonthLabel','Channel','Status','CreatedAt','ReadAt']);
+  return sheet;
+}
+
+function sendMaintenanceNotification(token, payload) {
+  try {
+    if (!isAdminAuthed_(token)) return { status: 'error', message: 'Not authenticated.' };
+    payload = payload || {};
+    var flat = (payload.flat || '').toString().trim();
+    if (!flat) return { status: 'error', message: 'Flat is required.' };
+
+    var profMap = getFlatProfilesMap();
+    var p = profMap[flat] || {};
+    var targetMobile = (payload.mobile || p.registeredMobile || (p.tenantPresent ? p.tenantMobile : p.ownerMobile) || p.ownerMobile || p.tenantMobile || '').toString().replace(/\D/g, '').slice(-10);
+    var targetName = (payload.name || (p.tenantPresent && p.tenantName ? p.tenantName : p.ownerName) || FLAT_NAMES_MAP[flat] || flat).toString().trim();
+    var amount = parseFloat(payload.amount || 0);
+    var monthLabel = (payload.monthLabel || '').toString().trim();
+    var title = (payload.title || ('Maintenance Due Reminder — ' + flat)).toString().trim();
+    var msg = (payload.message || ('Namaste ' + targetName + ' (' + flat + '), aapka ' + (monthLabel ? monthLabel + ' ka ' : '') + 'maintenance ₹' + amount.toLocaleString('en-IN') + ' pending hai. Kripya Kala Residency App se UPI QR generate karke pay karein.')).toString().trim();
+
+    var sheet = getNotificationsSheet_();
+    var tz = Session.getScriptTimeZone();
+    var nowStr = Utilities.formatDate(new Date(), tz, 'dd/MM/yyyy HH:mm:ss');
+    var id = 'NTF-' + new Date().getTime() + '-' + Math.floor(Math.random() * 900 + 100);
+
+    sheet.appendRow([
+      id, flat, targetMobile, targetName, title, msg,
+      amount, monthLabel, 'AppNotification', 'unread', nowStr, ''
+    ]);
+
+    var emailed = false;
+    if (p.email && p.email.indexOf('@') > 0) {
+      try {
+        MailApp.sendEmail(p.email, '🔔 ' + title, msg + '\n\n— Kala Residency Society Management');
+        emailed = true;
+      } catch(mailErr) {}
+    }
+
+    return {
+      status: 'success',
+      id: id,
+      flat: flat,
+      targetMobile: targetMobile,
+      targetName: targetName,
+      emailed: emailed,
+      hasRegisteredMobile: !!targetMobile
+    };
+  } catch(e) {
+    Logger.log('sendMaintenanceNotification: ' + e);
+    return { status: 'error', message: e.toString() };
+  }
+}
+
+function getResidentNotifications(flat, mobile) {
+  try {
+    flat = (flat || '').toString().trim();
+    mobile = (mobile || '').toString().replace(/\D/g, '').slice(-10);
+    if (!flat && !mobile) return { status: 'success', notifications: [], unreadCount: 0 };
+
+    var sheet = getNotificationsSheet_();
+    if (sheet.getLastRow() <= 1) return { status: 'success', notifications: [], unreadCount: 0 };
+
+    var tz = Session.getScriptTimeZone();
+    var vals = sheet.getRange(2, 1, sheet.getLastRow() - 1, 12).getValues();
+    var list = [];
+    for (var i = vals.length - 1; i >= 0; i--) {
+      var r = vals[i];
+      var rFlat = (r[1] || '').toString().trim();
+      var rMob  = (r[2] || '').toString().replace(/\D/g, '').slice(-10);
+      var matchFlat = flat && rFlat === flat;
+      var matchMob  = mobile && rMob && rMob === mobile;
+      if (!matchFlat && !matchMob) continue;
+      list.push({
+        id: (r[0] || '').toString().trim(),
+        flat: rFlat,
+        targetMobile: rMob,
+        targetName: (r[3] || '').toString().trim(),
+        title: (r[4] || '').toString().trim(),
+        message: (r[5] || '').toString().trim(),
+        amount: parseFloat(r[6] || 0),
+        monthLabel: (r[7] || '').toString().trim(),
+        status: (r[9] || 'unread').toString().trim(),
+        createdAt: fmtCellDate_(r[10], tz, 'dd/MM/yyyy HH:mm:ss')
+      });
+      if (list.length >= 20) break;
+    }
+    var unread = list.filter(function(n) { return n.status !== 'read'; }).length;
+    return { status: 'success', notifications: list, unreadCount: unread };
+  } catch(e) {
+    Logger.log('getResidentNotifications: ' + e);
+    return { status: 'error', notifications: [], unreadCount: 0, message: e.toString() };
+  }
+}
+
+function markNotificationRead(notifId, flat) {
+  try {
+    notifId = (notifId || '').toString().trim();
+    flat = (flat || '').toString().trim();
+    var sheet = getNotificationsSheet_();
+    if (sheet.getLastRow() <= 1) return { status: 'success' };
+    var tz = Session.getScriptTimeZone();
+    var nowStr = Utilities.formatDate(new Date(), tz, 'dd/MM/yyyy HH:mm:ss');
+    var vals = sheet.getRange(2, 1, sheet.getLastRow() - 1, 2).getValues();
+    for (var i = 0; i < vals.length; i++) {
+      var rId = (vals[i][0] || '').toString().trim();
+      var rFlat = (vals[i][1] || '').toString().trim();
+      if ((notifId && rId === notifId) || (!notifId && flat && rFlat === flat)) {
+        sheet.getRange(i + 2, 10).setValue('read');
+        sheet.getRange(i + 2, 12).setValue(nowStr);
+      }
+    }
+    return { status: 'success' };
   } catch(e) {
     return { status: 'error', message: e.toString() };
   }

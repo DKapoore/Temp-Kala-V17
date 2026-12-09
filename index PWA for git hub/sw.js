@@ -1,5 +1,5 @@
 // Service worker for the Kala Residency welcome/payment page.
-const CACHE_NAME = 'kr-welcome-v1'; // bump this on every deploy to bust old caches
+const CACHE_NAME = 'kr-welcome-v2'; // bump this on every deploy to bust old caches
 const SHELL_ASSETS = [
   './',
   './index.html',

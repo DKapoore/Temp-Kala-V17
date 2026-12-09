@@ -291,10 +291,10 @@
             padding: 13px 30px;
             text-align: center;
             text-decoration: none;
-            display: none; /* shown via JS only when installable */
+            display: none; /* shown dynamically by APK/PWA detector */
             font-size: 16px;
-            font-weight: 600;
-            margin: 0 0 10px 0;
+            font-weight: 700;
+            margin: 6px 0 10px 0;
             cursor: pointer;
             border-radius: 8px;
             transition: background-color 0.3s, color 0.3s;
@@ -303,6 +303,41 @@
         .button-outline:hover {
             background-color: #4CAF50;
             color: white;
+        }
+
+        .button-apk {
+            background: linear-gradient(135deg, #F59E0B, #D97706);
+            border: 2px solid #FDE047;
+            color: #1E1B4B;
+            padding: 14px 28px;
+            text-align: center;
+            text-decoration: none;
+            display: none;
+            font-size: 17px;
+            font-weight: 800;
+            margin: 6px 0 10px 0;
+            cursor: pointer;
+            border-radius: 10px;
+            box-shadow: 0 6px 20px rgba(245, 158, 11, 0.4);
+            transition: transform 0.2s, opacity 0.2s;
+        }
+
+        .button-apk:hover {
+            transform: translateY(-2px);
+            opacity: 0.95;
+        }
+
+        .app-hint-box {
+            display: none;
+            margin: 10px auto 0;
+            padding: 12px 14px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            font-size: 13px;
+            line-height: 1.5;
+            color: #F8FAFC;
+            text-align: left;
         }
 
         .footer {
@@ -363,7 +398,14 @@
         <!-- CHANGE THE LINK ABOVE: Replace 'https://dkapoore.github.io/Kala_UPI/' with your desired payment form URL -->
 
         <br>
-        <button class="button-outline" id="installAppBtn">📲 Install App</button>
+        <!-- Primary Android APK Push-to-Download (shown automatically when .apk exists on GitHub) -->
+        <a href="./Kala_Residency.apk" download="Kala_Residency.apk" class="button-apk" id="apkDownloadBtn">
+            📥 Push to Download Android App (.APK)
+        </a>
+        <!-- Automatic PWA Fallback (shown when APK is not uploaded yet) -->
+        <button class="button-outline" id="installAppBtn">📲 Install Web App (PWA)</button>
+        <div id="appStatusNote" style="font-size:12px;color:#CBD5E1;margin-top:4px;"></div>
+        <div class="app-hint-box" id="pwaGuideBox"></div>
 
         <div class="footer">
             <p>Kala Residency Society Management</p>
@@ -482,25 +524,84 @@
         }
 
         let deferredPrompt;
+        let apkAvailable = false;
         const installBtn = document.getElementById('installAppBtn');
+        const apkBtn = document.getElementById('apkDownloadBtn');
+        const appStatusNote = document.getElementById('appStatusNote');
+        const pwaGuideBox = document.getElementById('pwaGuideBox');
+        const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+
+        // Upload any of these APK filenames in the same GitHub folder for auto Push-to-Download
+        const APK_CANDIDATES = [
+            './Kala_Residency.apk',
+            './KalaResidency.apk',
+            './kala-residency.apk',
+            './app-release.apk'
+        ];
+
+        async function detectApkOrFallbackPwa() {
+            if (isStandalone) {
+                if (apkBtn) apkBtn.style.display = 'none';
+                if (installBtn) installBtn.style.display = 'none';
+                return;
+            }
+            for (const url of APK_CANDIDATES) {
+                try {
+                    const res = await fetch(url, { method: 'HEAD', cache: 'no-store' });
+                    const ctype = (res.headers.get('content-type') || '').toLowerCase();
+                    if (res.ok && !ctype.includes('text/html')) {
+                        apkAvailable = true;
+                        const cleanName = url.replace('./', '');
+                        const bytes = parseInt(res.headers.get('content-length') || '0', 10);
+                        const sizeTxt = bytes > 0 ? ' (' + (bytes / (1024 * 1024)).toFixed(1) + ' MB)' : '';
+                        apkBtn.href = url;
+                        apkBtn.setAttribute('download', cleanName);
+                        apkBtn.textContent = '📥 Push to Download Android App (.APK)' + sizeTxt;
+                        apkBtn.style.display = 'inline-block';
+                        appStatusNote.textContent = '✅ Android APK ready — tap button above to download & install.';
+                        if (!deferredPrompt) installBtn.style.display = 'none';
+                        return;
+                    }
+                } catch (e) {}
+            }
+            // APK not uploaded on GitHub -> Fall back to PWA App Install option
+            apkAvailable = false;
+            apkBtn.style.display = 'none';
+            installBtn.style.display = 'inline-block';
+            installBtn.textContent = '📲 Install Web App (PWA)';
+            appStatusNote.textContent = '📱 Android APK not uploaded — use Web App (PWA) install.';
+        }
+
+        detectApkOrFallbackPwa();
 
         window.addEventListener('beforeinstallprompt', (e) => {
             e.preventDefault();
             deferredPrompt = e;
-            installBtn.style.display = 'inline-block';
+            if (!isStandalone) {
+                installBtn.style.display = 'inline-block';
+                installBtn.textContent = apkAvailable ? '🌐 Or Install Web App (PWA)' : '📲 Install Web App (PWA)';
+            }
         });
 
         installBtn.addEventListener('click', () => {
-            if (!deferredPrompt) return;
-            deferredPrompt.prompt();
-            deferredPrompt.userChoice.then(() => {
-                deferredPrompt = null;
-                installBtn.style.display = 'none';
-            });
+            if (deferredPrompt) {
+                deferredPrompt.prompt();
+                deferredPrompt.userChoice.then(() => {
+                    deferredPrompt = null;
+                    if (apkAvailable) installBtn.style.display = 'none';
+                });
+            } else {
+                const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+                pwaGuideBox.style.display = 'block';
+                pwaGuideBox.innerHTML = isIos
+                    ? '<b>📲 iPhone/iPad par App Install karein:</b><br>Safari me niche <b>Share (⬆️)</b> button dabakar <b>"Add to Home Screen"</b> chunein.'
+                    : '<b>📲 Android Chrome me App Install karein:</b><br>Browser ke top-right <b>⋮ (3 dots)</b> menu me <b>"Install app"</b> ya <b>"Add to Home screen"</b> tap karein.';
+            }
         });
 
         window.addEventListener('appinstalled', () => {
             installBtn.style.display = 'none';
+            pwaGuideBox.style.display = 'none';
             console.log('PWA installed');
         });
     </script>
